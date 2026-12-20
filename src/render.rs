@@ -2,7 +2,9 @@
 //! mode and a plain, colorless layout for pipes and NO_COLOR.
 
 use comfy_table::presets::{NOTHING, UTF8_FULL};
-use comfy_table::{Attribute, Cell, CellAlignment, Color, Table};
+use comfy_table::{
+    Attribute, Cell, CellAlignment, Color, ContentLineStyle, LineStyle, Table, TableStyle,
+};
 use owo_colors::{AnsiColors, OwoColorize};
 
 use crate::collect::Report;
@@ -14,6 +16,15 @@ const PCT_WIDTH: usize = 6; // widest percent cell, "100.0%"
 const COLUMNS: usize = 5;
 const CELL_PAD: usize = 2; // one space each side of every cell
 const BORDER_COLS: usize = 6; // vertical rules for five columns, pretty only
+
+/// Frame matching the Go table: rounded outer corners, one header rule, and
+/// no rules between rows.
+const PRETTY_TABLE: TableStyle = TableStyle::new()
+    .top_border(LineStyle::new('┌', '─', '┬', '┐'))
+    .header_lines(ContentLineStyle::new('│', '│', '│'))
+    .header_separator(LineStyle::new('├', '─', '┼', '┤'))
+    .content_lines(ContentLineStyle::new('│', '│', '│'))
+    .bottom_border(LineStyle::new('└', '─', '┴', '┘'));
 
 /// Controls one rendering.
 pub struct Options {
@@ -89,7 +100,7 @@ pub fn render(rep: &Report, opt: &Options) -> String {
 
     let mut table = Table::new();
     table.load_style(if opt.pretty {
-        UTF8_FULL.with_rounded_corners()
+        PRETTY_TABLE.with_rounded_corners()
     } else {
         NOTHING
     });
@@ -193,13 +204,13 @@ fn bar(pss: u64, max_pss: u64, width: usize, level: Level, pretty: bool) -> Stri
     }
 }
 
-/// Shortens `s` to at most `width` chars, ending in "..." when cut.
+/// Shortens `s` to at most `width` chars, ending in "…" when cut.
 fn truncate(s: &str, width: usize) -> String {
     if s.chars().count() <= width {
         return s.to_owned();
     }
-    let mut out: String = s.chars().take(width.saturating_sub(3)).collect();
-    out.push_str("...");
+    let mut out: String = s.chars().take(width.saturating_sub(1)).collect();
+    out.push('…');
     out
 }
 
@@ -238,7 +249,7 @@ mod tests {
     #[test]
     fn truncate_ends_with_ellipsis_when_cut() {
         assert_eq!(truncate("firefox", 7), "firefox");
-        assert_eq!(truncate("Isolated Web Content", 8), "Isola...");
+        assert_eq!(truncate("Isolated Web Content", 8), "Isolate…");
     }
 
     #[test]
