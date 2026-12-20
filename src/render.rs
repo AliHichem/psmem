@@ -96,7 +96,7 @@ pub fn render(rep: &Report, opt: &Options) -> String {
         + COLUMNS * CELL_PAD
         + if opt.pretty { BORDER_COLS } else { 0 };
     let bar_w = opt.width.saturating_sub(fixed).clamp(BAR_MIN, BAR_MAX);
-    let max_pss = shown.first().map_or(0, |p| p.pss_kb.max(1));
+    let max_pss = shown.iter().map(|p| p.pss_kb).max().unwrap_or(0).max(1);
 
     let mut table = Table::new();
     table.load_style(if opt.pretty {
@@ -120,7 +120,8 @@ pub fn render(rep: &Report, opt: &Options) -> String {
         .collect::<Vec<_>>();
     table.set_header(header);
 
-    for p in shown {
+    // Largest first in the scan; the table lists smallest first, largest last.
+    for p in shown.iter().rev() {
         let share = rep.share(p);
         let level = Level::of(share);
         let pct = format!("{share:>5.1}%");

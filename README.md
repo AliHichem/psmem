@@ -50,7 +50,7 @@ cargo clippy --all-targets -- -D warnings
 ## Usage
 
 ```sh
-rsmem                  # top 20 programs as a table
+rsmem                  # top 50 programs as a table
 rsmem -n 0             # every program
 rsmem -p fire          # only names containing "fire" (case-insensitive)
 rsmem --json -n 5      # JSON for scripts
@@ -61,7 +61,7 @@ NO_COLOR=1 rsmem       # plain output, no color
 
 | Flag     | Default | Meaning |
 |----------|---------|---------|
-| `-n N`   | `20`    | Show the top N programs. `0` shows all. |
+| `-n N`   | `50`    | Show the top N programs. `0` shows all. |
 | `-p NAME`| none    | Keep only programs whose name contains `NAME`. |
 | `--json` | off     | Print JSON instead of a table. |
 

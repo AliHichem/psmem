@@ -24,7 +24,7 @@ const FALLBACK_WIDTH: usize = 80;
 #[command(name = "rsmem", about)]
 struct Cli {
     /// Show the top N programs (0 shows all).
-    #[arg(short = 'n', default_value_t = 20, allow_negative_numbers = true)]
+    #[arg(short = 'n', default_value_t = 50, allow_negative_numbers = true)]
     top: i64,
 
     /// Only programs whose name contains NAME (case-insensitive).

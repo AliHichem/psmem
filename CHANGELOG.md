@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-20
+
+### Changed
+
+- Default `-n` is 50 instead of 20.
+- Table rows are listed smallest first, so the largest program is at the bottom.
+  Selection of the top N is unchanged.
+
 ## [0.1.2] - 2026-12-20
 
 ### Changed
