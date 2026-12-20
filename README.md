@@ -1,5 +1,7 @@
 # rsmem
 
+> [WARN] **Vibe-coded project.** Written in a flow state with AI assistance. Not recommended for people who are sensitive to AI-generated code, or who expect every line to have been hand-typed by a human at 2 a.m.
+
 `rsmem` reports how much memory each program uses on Linux, grouped by program name, in the spirit of [`ps_mem`](https://github.com/pixelb/ps_mem). It reads the proportional set size (PSS) from `/proc`, so shared libraries are split fairly between the processes that use them, and it draws the result as a table you can actually read.
 
 It is a Rust port of [`psmem`](../psmem). The output and JSON schema are meant to match, so the two can be diffed against each other.
