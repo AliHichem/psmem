@@ -78,9 +78,14 @@ pub fn scan(proc_root: &Path) -> Result<Report, ScanError> {
         if !is_pid(&entry.file_name()) {
             continue;
         }
-        let Some((name, pss_kb)) = read_process(&entry.path()) else {
-            skipped += 1;
-            continue;
+        let (name, pss_kb) = match read_process(&entry.path()) {
+            ProcRead::Counted { name, pss_kb } => (name, pss_kb),
+            // Kernel threads and zombies have no address space, so no Pss line.
+            ProcRead::NoAddressSpace => continue,
+            ProcRead::Unreadable => {
+                skipped += 1;
+                continue;
+            }
         };
         let program = by_name.entry(name).or_insert_with_key(|name| Program {
             name: name.clone(),
@@ -102,14 +107,44 @@ fn read_text(path: &Path) -> Result<String, ScanError> {
     fs::read_to_string(path).map_err(|source| ScanError::Io { path: path.to_path_buf(), source })
 }
 
-/// Returns the comm name and PSS (kB) of one `/proc/<pid>` directory, or
-/// `None` if any file is missing or malformed.
-fn read_process(dir: &Path) -> Option<(String, u64)> {
-    let comm = fs::read(dir.join("comm")).ok()?;
-    let rollup = fs::read_to_string(dir.join("smaps_rollup")).ok()?;
-    let pss_kb = parse::smaps_rollup_pss(&rollup).ok()?;
-    let comm = String::from_utf8_lossy(&comm);
-    Some((parse::comm(&comm).to_owned(), pss_kb))
+/// Outcome of reading one `/proc/<pid>` directory.
+enum ProcRead {
+    Counted { name: String, pss_kb: u64 },
+    /// `smaps_rollup` is readable but has no `Pss:` line: a kernel thread or zombie.
+    NoAddressSpace,
+    /// A file is missing, unreadable, or malformed.
+    Unreadable,
+}
+
+/// Linux errno for "No such process", which `/proc` returns for kernel threads
+/// (no mm) and for processes that exited mid-scan.
+const ESRCH: i32 = 3;
+
+/// True when a `/proc` read failed because the process is gone or has no mm.
+fn is_esrch(e: &io::Error) -> bool {
+    e.raw_os_error() == Some(ESRCH)
+}
+
+/// Reads the comm name and PSS (kB) of one `/proc/<pid>` directory.
+fn read_process(dir: &Path) -> ProcRead {
+    let comm = match fs::read(dir.join("comm")) {
+        Ok(comm) => comm,
+        Err(e) if is_esrch(&e) => return ProcRead::NoAddressSpace,
+        Err(_) => return ProcRead::Unreadable,
+    };
+    let rollup = match fs::read_to_string(dir.join("smaps_rollup")) {
+        Ok(text) => text,
+        Err(e) if is_esrch(&e) => return ProcRead::NoAddressSpace,
+        Err(_) => return ProcRead::Unreadable,
+    };
+    match parse::smaps_rollup_pss(&rollup) {
+        Ok(pss_kb) => {
+            let comm = String::from_utf8_lossy(&comm);
+            ProcRead::Counted { name: parse::comm(&comm).to_owned(), pss_kb }
+        }
+        Err(ParseError::Missing { .. }) => ProcRead::NoAddressSpace,
+        Err(_) => ProcRead::Unreadable,
+    }
 }
 
 fn is_pid(name: &OsStr) -> bool {
@@ -188,8 +223,9 @@ mod tests {
         proc.process(100, "firefox", 300);
         proc.process(101, "firefox", 200);
         proc.process(102, "sh", 50);
-        // Vanished or unreadable: comm present, smaps_rollup missing.
+        // Unreadable: smaps_rollup is a directory, so reading it fails.
         proc.write("103/comm", "ghost\n");
+        fs::create_dir_all(proc.0.join("103/smaps_rollup")).expect("create dir");
         // Not a process directory: ignored, not counted as skipped.
         proc.write("self/comm", "me\n");
         proc.write("uptime", "1.0 2.0\n");

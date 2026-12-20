@@ -73,11 +73,18 @@ fn table_output(rep: &Report, top: usize) -> String {
     let opt = render::Options { top, width, pretty };
 
     let mut out = format!("{}\n", render::render(rep, &opt));
-    if let Some(note) = render::footer(rep) {
+    if let Some(note) = render::footer(rep).filter(|_| !is_root()) {
         out.push_str(&note);
         out.push('\n');
     }
     out
+}
+
+/// True when the effective UID is 0. `/proc/self` is owned by the process's
+/// effective UID, so its metadata needs no libc call.
+fn is_root() -> bool {
+    std::fs::metadata("/proc/self")
+        .is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == 0)
 }
 
 /// https://no-color.org: any non-empty NO_COLOR disables color.

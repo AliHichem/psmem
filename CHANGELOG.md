@@ -6,6 +6,19 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+### Fixed
+
+- Processes that vanish during the scan, and kernel threads whose `smaps_rollup`
+  returns ESRCH, are no longer counted as skipped. The match uses the raw errno,
+  because Rust reports ESRCH as `Uncategorized`, not `NotFound`.
+- The "skipped ... run as root" note is hidden when running as root.
+
+### Changed
+
+- Table output matches the Go version's frame and ellipsis truncation.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added
