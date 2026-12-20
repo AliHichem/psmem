@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/hikemu/psmem/internal/parse"
@@ -29,9 +31,15 @@ type Report struct {
 }
 
 // Scan reads procRoot (normally "/proc"): every numeric entry is a process,
-// and meminfo under procRoot provides the total. Processes that disappear or
-// cannot be read are counted in Skipped instead of failing the scan.
+// and meminfo under procRoot provides the total. Processes are read on one
+// goroutine per CPU. Processes that disappear or cannot be read are counted
+// in Skipped instead of failing the scan.
 func Scan(procRoot string) (Report, error) {
+	return scanWith(procRoot, runtime.NumCPU())
+}
+
+// scanWith is Scan with an explicit worker count. The report does not depend on it.
+func scanWith(procRoot string, workers int) (Report, error) {
 	meminfo, err := os.ReadFile(filepath.Join(procRoot, "meminfo"))
 	if err != nil {
 		return Report{}, fmt.Errorf("read meminfo: %w", err)
@@ -46,49 +54,98 @@ func Scan(procRoot string) (Report, error) {
 		return Report{}, fmt.Errorf("read proc dir: %w", err)
 	}
 
-	byName := make(map[string]*Program)
-	var skipped int
+	var dirs []string
 	for _, e := range entries {
-		if !isPID(e.Name()) {
-			continue
+		if isPID(e.Name()) {
+			dirs = append(dirs, filepath.Join(procRoot, e.Name()))
 		}
-		name, pss, err := readProcess(filepath.Join(procRoot, e.Name()))
+	}
+
+	part := scanParallel(dirs, workers)
+
+	programs := make([]Program, 0, len(part.byName))
+	var used int64
+	for _, p := range part.byName {
+		programs = append(programs, *p)
+		used += p.PSSKB
+	}
+	sortPrograms(programs)
+
+	return Report{Programs: programs, UsedKB: used, TotalKB: totalKB, Skipped: part.skipped}, nil
+}
+
+// partial holds per-name totals and a skip count for a set of processes.
+// Partials from disjoint slices merge into the same result as one serial pass.
+type partial struct {
+	byName  map[string]*Program
+	skipped int
+}
+
+// scanParallel splits dirs into contiguous chunks, one per worker, and merges the results.
+func scanParallel(dirs []string, workers int) partial {
+	workers = max(1, min(workers, len(dirs)))
+	chunk := (len(dirs) + workers - 1) / workers
+	parts := make([]partial, workers)
+	var wg sync.WaitGroup
+	for w := range workers {
+		lo := min(w*chunk, len(dirs))
+		hi := min(lo+chunk, len(dirs))
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			parts[w] = scanSlice(dirs[lo:hi])
+		}()
+	}
+	wg.Wait()
+
+	total := partial{byName: make(map[string]*Program)}
+	for _, part := range parts {
+		total.skipped += part.skipped
+		for name, p := range part.byName {
+			m := total.byName[name]
+			if m == nil {
+				m = &Program{Name: name}
+				total.byName[name] = m
+			}
+			m.Procs += p.Procs
+			m.PSSKB += p.PSSKB
+		}
+	}
+	return total
+}
+
+func scanSlice(dirs []string) partial {
+	part := partial{byName: make(map[string]*Program)}
+	for _, dir := range dirs {
+		name, pss, err := readProcess(dir)
 		if errors.Is(err, parse.ErrFieldMissing) || errors.Is(err, syscall.ESRCH) {
 			// Kernel threads have no address space (ESRCH, or no Pss line); a
 			// process that exited mid-scan is gone. Neither has memory to count.
 			continue
 		}
 		if err != nil {
-			skipped++
+			part.skipped++
 			continue
 		}
-		p := byName[name]
+		p := part.byName[name]
 		if p == nil {
 			p = &Program{Name: name}
-			byName[name] = p
+			part.byName[name] = p
 		}
 		p.Procs++
 		p.PSSKB += pss
 	}
-
-	programs := make([]Program, 0, len(byName))
-	var used int64
-	for _, p := range byName {
-		programs = append(programs, *p)
-		used += p.PSSKB
-	}
-	sortPrograms(programs)
-
-	return Report{Programs: programs, UsedKB: used, TotalKB: totalKB, Skipped: skipped}, nil
+	return part
 }
 
 // readProcess returns the comm name and PSS (kB) for one /proc/<pid> directory.
 func readProcess(dir string) (string, int64, error) {
-	comm, err := os.ReadFile(filepath.Join(dir, "comm"))
+	// smaps_rollup first: a skipped process then costs one failed read.
+	rollup, err := os.ReadFile(filepath.Join(dir, "smaps_rollup"))
 	if err != nil {
 		return "", 0, err
 	}
-	rollup, err := os.ReadFile(filepath.Join(dir, "smaps_rollup"))
+	comm, err := os.ReadFile(filepath.Join(dir, "comm"))
 	if err != nil {
 		return "", 0, err
 	}
