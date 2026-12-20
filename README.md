@@ -25,6 +25,14 @@ cargo build --release
 ./target/release/rsmem
 ```
 
+Install into `~/.cargo/bin`:
+
+```sh
+cargo install --path .
+```
+
+That directory is on `PATH` when rustup set up your shell, so `rsmem` then runs from any terminal. If it is not found, add `export PATH="$HOME/.cargo/bin:$PATH"` to your shell profile.
+
 Run the checks:
 
 ```sh
