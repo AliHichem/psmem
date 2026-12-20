@@ -6,6 +6,18 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+### Fixed
+
+- Processes that vanish during the scan, and kernel threads whose
+  `smaps_rollup` returns ESRCH, are no longer counted as skipped.
+- The "skipped ... run as root" note is hidden when running as root.
+
+### Chore
+
+- Ignore the built `psmem` binary.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

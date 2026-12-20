@@ -63,7 +63,7 @@ func main() {
 		width = defaultWidth
 	}
 	fmt.Println(ui.Render(rep, ui.Options{Top: *top, Width: width, Pretty: pretty}))
-	if note := ui.Footer(rep); note != "" {
+	if note := ui.Footer(rep); note != "" && os.Geteuid() != 0 {
 		fmt.Println(note)
 	}
 }

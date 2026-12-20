@@ -2,11 +2,13 @@
 package collect
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/hikemu/psmem/internal/parse"
 )
@@ -51,6 +53,11 @@ func Scan(procRoot string) (Report, error) {
 			continue
 		}
 		name, pss, err := readProcess(filepath.Join(procRoot, e.Name()))
+		if errors.Is(err, parse.ErrFieldMissing) || errors.Is(err, syscall.ESRCH) {
+			// Kernel threads have no address space (ESRCH, or no Pss line); a
+			// process that exited mid-scan is gone. Neither has memory to count.
+			continue
+		}
 		if err != nil {
 			skipped++
 			continue
