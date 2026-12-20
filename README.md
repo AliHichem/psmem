@@ -47,7 +47,7 @@ go test ./...
 ## Usage
 
 ```bash
-./psmem                 # top 20 programs
+./psmem                 # top 50 programs
 ./psmem -n 10           # top 10
 ./psmem -n 0            # every program
 ./psmem -p firefox      # only names containing "firefox" (case-insensitive)
@@ -58,7 +58,7 @@ Flags:
 
 | Flag     | Default | Meaning                                              |
 |----------|---------|------------------------------------------------------|
-| `-n N`   | `20`    | Show the top N programs. `0` shows all.              |
+| `-n N`   | `50`    | Show the top N programs. `0` shows all.              |
 | `-p NAME`| none    | Keep only programs whose name contains `NAME`.       |
 | `--json` | off     | Print JSON instead of a table.                       |
 

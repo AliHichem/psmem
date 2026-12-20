@@ -31,7 +31,7 @@ type jsonReport struct {
 }
 
 func main() {
-	top := flag.Int("n", 20, "show the top N programs (0 shows all)")
+	top := flag.Int("n", 50, "show the top N programs (0 shows all)")
 	filter := flag.String("p", "", "only programs whose name contains this (case-insensitive)")
 	asJSON := flag.Bool("json", false, "print JSON instead of a table")
 	flag.Usage = func() {

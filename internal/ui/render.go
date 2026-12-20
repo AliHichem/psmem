@@ -61,10 +61,13 @@ func Render(rep collect.Report, opt Options) string {
 
 	rows := make([][]string, 0, len(shown))
 	var maxPSS int64
-	if len(shown) > 0 {
-		maxPSS = max(shown[0].PSSKB, 1)
-	}
 	for _, p := range shown {
+		maxPSS = max(maxPSS, p.PSSKB)
+	}
+	maxPSS = max(maxPSS, 1)
+	// Largest first in the scan; the table lists smallest first, largest last.
+	for i := len(shown) - 1; i >= 0; i-- {
+		p := shown[i]
 		share := rep.Share(p)
 		c := shareColor(share)
 		rows = append(rows, []string{
