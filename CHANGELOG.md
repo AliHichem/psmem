@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
+### Changed
+
+- The `/proc` scan runs on one thread per available core, then merges the
+  per-name totals. Output is unchanged.
+- `smaps_rollup` is read before `comm`, so a skipped process costs one failed read.
+
 ## [0.1.1] - 2026-12-20
 
 ### Fixed
