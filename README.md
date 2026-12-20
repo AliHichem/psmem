@@ -29,6 +29,15 @@ go build -o psmem .
 go install .
 ```
 
+`go install` puts the binary in `$(go env GOBIN)`, or `~/go/bin` when `GOBIN` is unset. To run `psmem` from any terminal, that directory must be on your `PATH`. If `psmem` reports `command not found`:
+
+- Run `rehash` (zsh) or `hash -r` (bash) once, or open a new terminal. The shell may have cached the old lookup.
+- Otherwise add this to your shell profile (`~/.zshrc` or `~/.bashrc`) and open a new terminal:
+
+  ```sh
+  export PATH="$HOME/go/bin:$PATH"
+  ```
+
 Run the tests:
 
 ```bash
