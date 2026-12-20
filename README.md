@@ -31,7 +31,14 @@ Install into `~/.cargo/bin`:
 cargo install --path .
 ```
 
-That directory is on `PATH` when rustup set up your shell, so `rsmem` then runs from any terminal. If it is not found, add `export PATH="$HOME/.cargo/bin:$PATH"` to your shell profile.
+Then `rsmem` runs from any terminal, provided `~/.cargo/bin` is on your `PATH`. rustup normally adds it, but if `rsmem` reports `command not found`:
+
+- Run `rehash` (zsh) or `hash -r` (bash) once, or open a new terminal. The shell may have cached the old lookup.
+- Otherwise add this to your shell profile (`~/.zshrc` or `~/.bashrc`) and open a new terminal:
+
+  ```sh
+  export PATH="$HOME/.cargo/bin:$PATH"
+  ```
 
 Run the checks:
 
