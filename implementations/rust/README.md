@@ -1,12 +1,12 @@
-# rsmem
+# psmem_rust
 
 > [WARN] **Vibe-coded project.** Written in a flow state with AI assistance. Not recommended for people who are sensitive to AI-generated code, or who expect every line to have been hand-typed by a human at 2 a.m.
 
-`rsmem` reports how much memory each program uses on Linux, grouped by program name, in the spirit of [`ps_mem`](https://github.com/pixelb/ps_mem). It reads the proportional set size (PSS) from `/proc`, so shared libraries are split fairly between the processes that use them, and it draws the result as a table you can actually read.
+`psmem_rust` reports how much memory each program uses on Linux, grouped by program name, in the spirit of [`ps_mem`](https://github.com/pixelb/ps_mem). It reads the proportional set size (PSS) from `/proc`, so shared libraries are split fairly between the processes that use them, and it draws the result as a table you can actually read.
 
-It is a Rust port of [`psmem`](../psmem). The output and JSON schema are meant to match, so the two can be diffed against each other.
+It is a Rust port of [`psmem_go`](../go). The output and JSON schema are meant to match, so the two can be diffed against each other.
 
-![rsmem output](docs/screenshot.png)
+![psmem_rust output](docs/screenshot.png)
 
 ## Features
 
@@ -20,25 +20,18 @@ It is a Rust port of [`psmem`](../psmem). The output and JSON schema are meant t
 
 Requirements: Linux and a stable Rust toolchain (edition 2024, Rust 1.85 or newer).
 
+Install with the repository installer, which places `psmem_rust` in `~/.local/bin`:
+
+```sh
+../../install.sh install rust
+```
+
+Or build the binary without installing:
+
 ```sh
 cargo build --release
-./target/release/rsmem
+./target/release/psmem_rust
 ```
-
-Install into `~/.cargo/bin`:
-
-```sh
-cargo install --path .
-```
-
-Then `rsmem` runs from any terminal, provided `~/.cargo/bin` is on your `PATH`. rustup normally adds it, but if `rsmem` reports `command not found`:
-
-- Run `rehash` (zsh) or `hash -r` (bash) once, or open a new terminal. The shell may have cached the old lookup.
-- Otherwise add this to your shell profile (`~/.zshrc` or `~/.bashrc`) and open a new terminal:
-
-  ```sh
-  export PATH="$HOME/.cargo/bin:$PATH"
-  ```
 
 Run the checks:
 
@@ -50,11 +43,11 @@ cargo clippy --all-targets -- -D warnings
 ## Usage
 
 ```sh
-rsmem                  # top 50 programs as a table
-rsmem -n 0             # every program
-rsmem -p fire          # only names containing "fire" (case-insensitive)
-rsmem --json -n 5      # JSON for scripts
-NO_COLOR=1 rsmem       # plain output, no color
+psmem_rust                  # top 50 programs as a table
+psmem_rust -n 0             # every program
+psmem_rust -p fire          # only names containing "fire" (case-insensitive)
+psmem_rust --json -n 5      # JSON for scripts
+NO_COLOR=1 psmem_rust       # plain output, no color
 ```
 
 ### Flags
@@ -83,7 +76,7 @@ NO_COLOR=1 rsmem       # plain output, no color
 
 ### Permissions
 
-rsmem reads `/proc/<pid>/smaps_rollup`, which the kernel only exposes for processes you own. Other users' processes are skipped, and rsmem prints a note with the count. Run `sudo rsmem` for a complete picture.
+psmem_rust reads `/proc/<pid>/smaps_rollup`, which the kernel only exposes for processes you own. Other users' processes are skipped, and psmem_rust prints a note with the count. Run `sudo psmem_rust` for a complete picture.
 
 ## Project layout
 

@@ -4,76 +4,77 @@
 
 `psmem` reports how much memory each program uses on Linux, grouped by program name, in the spirit of [`ps_mem`](https://github.com/pixelb/ps_mem). It reads the proportional set size (PSS) from `/proc`, so shared libraries are split fairly between the processes that use them, and it draws the result as a table you can actually read.
 
+This repository holds several implementations of the same tool and a launcher that runs the one you choose:
+
+| Implementation | Binary        | Source                     |
+|----------------|---------------|----------------------------|
+| Go             | `psmem_go`    | [`implementations/go`](implementations/go) |
+| Rust           | `psmem_rust`  | [`implementations/rust`](implementations/rust) |
+
 ![psmem output](docs/screenshot.png)
 
-## Features
+## Install
 
-- Per-program totals: process count, memory in human units, a share bar scaled to the largest program, and a percentage.
-- Colors by share: green below 10%, yellow from 10% to 25%, red above 25%.
-- Read-only. No network access, no `os/exec`, and no dependencies beyond [lipgloss](https://github.com/charmbracelet/lipgloss) and its `table` subpackage.
-- Plain output when stdout is not a terminal or `NO_COLOR` is set, so it works in pipes and scripts.
-- `--json` output for scripting.
+Requirements: Linux, and the toolchain for each implementation you install (Go for `go`, Cargo for `rust`). Nothing is installed with root.
 
-## Build from source
-
-Requirements: Linux and the Go toolchain version named in `go.mod`. The project uses only the Go standard library plus lipgloss, which `go` downloads on first build.
-
-```bash
-git clone <your-repo-url> psmem
-cd psmem
-
-# build a binary in the current directory
-go build -o psmem .
-
-# or install into $(go env GOPATH)/bin (usually ~/go/bin)
-go install .
+```sh
+./install.sh
 ```
 
-`go install` puts the binary in `$(go env GOBIN)`, or `~/go/bin` when `GOBIN` is unset. To run `psmem` from any terminal, that directory must be on your `PATH`. If `psmem` reports `command not found`:
+The script asks whether to install or uninstall, then which implementation (`go`, `rust`, or `all`). It can also be driven from arguments:
 
-- Run `rehash` (zsh) or `hash -r` (bash) once, or open a new terminal. The shell may have cached the old lookup.
-- Otherwise add this to your shell profile (`~/.zshrc` or `~/.bashrc`) and open a new terminal:
-
-  ```sh
-  export PATH="$HOME/go/bin:$PATH"
-  ```
-
-Run the tests:
-
-```bash
-go test ./...
+```sh
+./install.sh install all      # build and install every implementation
+./install.sh install rust     # install only the Rust implementation
+./install.sh uninstall go     # remove one implementation
+./install.sh uninstall all    # remove everything, including the launcher and config
 ```
+
+Files go to `~/.local/bin` (override with `PREFIX=/some/dir ./install.sh`). The default implementation is stored in `${XDG_CONFIG_HOME:-~/.config}/psmem/impl`. If `~/.local/bin` is not on your `PATH`, the script prints a note; add it to your shell profile and open a new terminal.
 
 ## Usage
 
-```bash
-./psmem                 # top 50 programs
-./psmem -n 10           # top 10
-./psmem -n 0            # every program
-./psmem -p firefox      # only names containing "firefox" (case-insensitive)
-./psmem --json          # machine-readable output
+```sh
+psmem                 # run the default implementation
+psmem -n 10           # top 10 programs
+psmem -n 0            # every program
+psmem -p firefox      # only names containing "firefox" (case-insensitive)
+psmem --json          # machine-readable output
 ```
 
-Flags:
+Launcher commands:
 
-| Flag     | Default | Meaning                                              |
-|----------|---------|------------------------------------------------------|
-| `-n N`   | `50`    | Show the top N programs. `0` shows all.              |
-| `-p NAME`| none    | Keep only programs whose name contains `NAME`.       |
-| `--json` | off     | Print JSON instead of a table.                       |
+| Command            | Effect                                                        |
+|--------------------|---------------------------------------------------------------|
+| `psmem impl`       | Show the default implementation and the installed ones.       |
+| `psmem impl NAME`  | Make `NAME` (for example `rust`) the default.                 |
+| `psmem --version`  | Show the launcher version and the default implementation's version. |
+| `psmem --help`     | Show the implementation's help and the launcher commands.     |
+
+Any other arguments are passed to the default implementation. Flags accepted by each implementation are the same; see its README for details.
 
 ### Permissions
 
-psmem reads `/proc/<pid>/smaps_rollup`, which the kernel only exposes for processes you own. Other users' processes are skipped, and psmem prints a note with the count. Run `sudo ./psmem` for a complete picture.
+psmem reads `/proc/<pid>/smaps_rollup`, which the kernel only exposes for processes you own. Other users' processes are skipped, and psmem prints a note with the count. For a complete picture, run the installed binary directly with root, for example `sudo ~/.local/bin/psmem_go`. Running the launcher under `sudo` changes `HOME`, so it cannot find your configured default.
+
+## Development
+
+Each implementation builds and tests on its own:
+
+- Go, from `implementations/go`: `go vet ./... && go test ./...`
+- Rust, from `implementations/rust`: `cargo test` and `cargo clippy --all-targets -- -D warnings`
+
+Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 
 ## Project layout
 
 ```
-main.go                  CLI flags, JSON output, wiring
-internal/parse/          pure parsers for /proc text formats (tested)
-internal/collect/        /proc scanning and per-program aggregation (tested)
-internal/ui/             lipgloss table rendering and terminal detection
+psmem                    launcher: runs the default psmem_<impl>, handles impl/--version/--help
+install.sh               build, install, uninstall, and choose the default
+implementations/go/      Go implementation (psmem_go)
+implementations/rust/    Rust implementation (psmem_rust)
 docs/screenshot.png      screenshot used above
+CHANGELOG.md             launcher and repository changes
 ```
 
 ## License

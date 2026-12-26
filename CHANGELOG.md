@@ -6,6 +6,28 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+### Changed
+
+- Repository restructured as one project with several implementations under
+  `implementations/`. The Go implementation moved to `implementations/go`, and
+  its module path is now `github.com/hikemu/psmem/implementations/go`.
+- The Rust implementation (formerly `rsmem`, history merged) lives in
+  `implementations/rust`.
+- Binaries are named `psmem_go` and `psmem_rust`. `psmem_go --version` now prints its version.
+- Building with `go build -o psmem .` or `go install .` from the repository root
+  is replaced by `install.sh`.
+
+### Added
+
+- `psmem` launcher: runs the default implementation. `psmem impl` lists the
+  implementations, `psmem impl NAME` sets the default, and `psmem --version` and
+  `psmem --help` report both the launcher and the implementation.
+- `install.sh`: install or uninstall `go`, `rust`, or `all`, into `~/.local/bin`
+  (override with `PREFIX`). It stores the default in `~/.config/psmem/impl`
+  (respects `XDG_CONFIG_HOME`).
+
 ## [0.1.3] - 2026-12-20
 
 ### Changed
