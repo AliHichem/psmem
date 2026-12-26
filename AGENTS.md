@@ -20,7 +20,7 @@ One repository holds several implementations of the same tool and a launcher plu
 ```
 psmem                      launcher (sh): runs the default psmem_<impl>
 install.sh                 installer (sh): build/install/uninstall, sets the default
-justfile                   `just run`: prompts for an implementation, then runs its justfile's `run`
+justfile                   `just run [go|rust|zig|blood]`: runs the named implementation's `run`; prompts when no name is given
 AGENTS.md                  this file (CLAUDE.md is a symlink to it)
 README.md                  user-facing docs for the whole repo
 CHANGELOG.md               launcher and repo changes (Keep a Changelog)

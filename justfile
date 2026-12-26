@@ -1,16 +1,19 @@
 # Choose an implementation, then run its justfile's `run` recipe.
 
-# Prompt for an implementation and run it
-run:
+# Run an implementation; prompts when no name is given (`just run zig`)
+run impl="":
     #!/usr/bin/env sh
     set -eu
-    echo "Implementations:"
-    echo "  1) go"
-    echo "  2) rust"
-    echo "  3) zig"
-    echo "  4) blood"
-    printf 'Choose [1-4]: '
-    read -r choice
+    choice="{{impl}}"
+    if [ -z "$choice" ]; then
+        echo "Implementations:"
+        echo "  1) go"
+        echo "  2) rust"
+        echo "  3) zig"
+        echo "  4) blood"
+        printf 'Choose [1-4]: '
+        read -r choice
+    fi
     case "$choice" in
         1|go) impl=go ;;
         2|rust) impl=rust ;;

@@ -6,6 +6,15 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-26
+
+### Added
+
+- Nim implementation `psmem_nim` 0.1.0 in `implementations/nim`, with its own
+  `AGENTS.md`, `justfile`, and `.gitignore`.
+- `install.sh` and the root `just run` menu accept `zig`, `nim`, and `blood`; `install.sh all` installs five implementations.
+- Root `justfile` `just run` takes an implementation name (`go`, `rust`, `zig`, `nim`, `blood`) instead of only prompting.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

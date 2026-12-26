@@ -69,7 +69,7 @@ Each implementation builds and tests on its own:
 - Zig, from `implementations/zig`: `zig build test`
 - Blood, from `implementations/blood`: `blood test && blood check && blood lint`
 
-To run an implementation from source, `just run` at the repository root prompts for one; each implementation also has its own `just run` in its directory.
+To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, or `blood`); with no name it prompts. Each implementation also has its own `just run` in its directory.
 
 Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 
