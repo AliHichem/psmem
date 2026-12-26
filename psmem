@@ -1,0 +1,101 @@
+#!/bin/sh
+# psmem launcher: runs the default psmem implementation (psmem_<impl>).
+set -eu
+
+PSMEM_VERSION=0.1.3
+
+die() {
+	printf 'psmem: %s\n' "$*" >&2
+	exit 1
+}
+
+self_dir=$(dirname -- "$(readlink -f -- "$0")")
+config_file=${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl
+
+valid_name() {
+	case $1 in
+	'' | *[!a-z0-9]*) return 1 ;;
+	esac
+}
+
+installed_names() {
+	for f in "$self_dir"/psmem_*; do
+		if [ -x "$f" ]; then
+			printf '%s\n' "${f##*/psmem_}"
+		fi
+	done
+}
+
+# Sets default_impl and bin. Runs in the current shell so die() exits the launcher.
+read_default() {
+	default_impl=
+	if [ -r "$config_file" ]; then
+		IFS= read -r default_impl <"$config_file" || true
+	fi
+	if [ -z "$default_impl" ]; then
+		die "no default implementation; run 'psmem impl NAME'"
+	fi
+	valid_name "$default_impl" || die "invalid default in $config_file: $default_impl"
+	bin=$self_dir/psmem_$default_impl
+	[ -x "$bin" ] || die "default implementation '$default_impl' is not installed"
+}
+
+print_version() {
+	printf 'psmem %s\n' "$PSMEM_VERSION"
+	printf 'implementation: %s (%s)\n' "$default_impl" "$("$bin" --version)"
+}
+
+print_help() {
+	cat <<'EOF'
+
+launcher usage:
+  psmem [ARGS]          run the default implementation with ARGS
+  psmem impl            show the default and installed implementations
+  psmem impl NAME       set the default implementation to NAME
+  psmem --version       show launcher and implementation versions
+  psmem --help          show this help
+EOF
+}
+
+cmd_impl() {
+	if [ $# -eq 0 ]; then
+		current=
+		if [ -r "$config_file" ]; then
+			IFS= read -r current <"$config_file" || true
+		fi
+		installed=$(installed_names | tr '\n' ' ')
+		printf 'default: %s\n' "${current:-none}"
+		printf 'installed: %s\n' "${installed:-none}"
+		return 0
+	fi
+	[ $# -eq 1 ] || die "usage: psmem impl [NAME]"
+	valid_name "$1" || die "invalid implementation name: $1"
+	[ -x "$self_dir/psmem_$1" ] || die "implementation '$1' is not installed"
+	mkdir -p -- "${config_file%/*}"
+	printf '%s\n' "$1" >"$config_file"
+	printf 'default implementation: %s\n' "$1"
+}
+
+case ${1-} in
+impl)
+	shift
+	cmd_impl "$@"
+	exit 0
+	;;
+--version)
+	read_default
+	print_version
+	exit 0
+	;;
+-h | --help)
+	read_default
+	print_version
+	printf '\n'
+	"$bin" --help 2>&1 || true
+	print_help
+	exit 0
+	;;
+esac
+
+read_default
+exec "$bin" "$@"
