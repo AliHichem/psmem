@@ -251,7 +251,7 @@ mod tests {
 
     impl FakeProc {
         fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("rsmem-{}-{tag}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("psmem_rust-{}-{tag}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).expect("create fake proc root");
             Self(dir)

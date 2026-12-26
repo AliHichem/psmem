@@ -1,4 +1,4 @@
-//! rsmem: memory (PSS) per program name on Linux, read-only, from /proc.
+//! psmem_rust: memory (PSS) per program name on Linux, read-only, from /proc.
 
 mod collect;
 mod json;
@@ -21,7 +21,7 @@ const FALLBACK_WIDTH: usize = 80;
 
 /// Memory (PSS) per program name on Linux, read-only, from /proc.
 #[derive(Parser)]
-#[command(name = "rsmem", about)]
+#[command(name = "psmem_rust", version, about)]
 struct Cli {
     /// Show the top N programs (0 shows all).
     #[arg(short = 'n', default_value_t = 50, allow_negative_numbers = true)]
@@ -38,7 +38,7 @@ struct Cli {
 
 fn main() {
     if let Err(err) = run() {
-        eprintln!("rsmem: {err}");
+        eprintln!("psmem_rust: {err}");
         process::exit(1);
     }
 }
@@ -59,7 +59,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         table_output(&rep, top)
     };
 
-    // A closed pipe (e.g. `rsmem | head`) is not an error for a reader that
+    // A closed pipe (e.g. `psmem_rust | head`) is not an error for a reader that
     // has stopped; anything else is.
     match io::stdout().lock().write_all(output.as_bytes()) {
         Err(err) if err.kind() != io::ErrorKind::BrokenPipe => Err(err.into()),

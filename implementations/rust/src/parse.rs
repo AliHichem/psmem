@@ -1,4 +1,4 @@
-//! Pure parsers for the /proc text formats rsmem reads. No I/O, so every
+//! Pure parsers for the /proc text formats psmem_rust reads. No I/O, so every
 //! format is unit-tested on sample text.
 
 use std::fmt;
