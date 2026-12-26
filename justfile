@@ -29,8 +29,38 @@ bench:
     bench_json=$(mktemp)
     bench_log=$(mktemp)
     trap 'rm -f "$bench_json" "$bench_log"' EXIT
+    total=$#
     rc=0
-    hyperfine -N --warmup 5 --export-json "$bench_json" "$@" >"$bench_log" 2>&1 || rc=$?
+    hyperfine -N --warmup 5 --export-json "$bench_json" "$@" >"$bench_log" 2>&1 &
+    hf_pid=$!
+    if [ -t 2 ]; then
+        start=$(date +%s)
+        tick=0
+        while kill -0 "$hf_pid" 2>/dev/null; do
+            started=$(grep -c '^Benchmark ' "$bench_log" || true)
+            current=$(grep '^Benchmark ' "$bench_log" | tail -n 1 | sed 's/^Benchmark [0-9]*: //;s/ (.*$//' || true)
+            done_n=$((started > 0 ? started - 1 : 0))
+            filled=$((done_n * 20 / total))
+            bar=""
+            empty=""
+            i=0
+            while [ "$i" -lt "$filled" ]; do bar="$bar█"; i=$((i + 1)); done
+            i=0
+            while [ "$i" -lt $((20 - filled)) ]; do empty="$empty░"; i=$((i + 1)); done
+            case $((tick % 4)) in
+                0) spin='⠋' ;;
+                1) spin='⠙' ;;
+                2) spin='⠹' ;;
+                *) spin='⠸' ;;
+            esac
+            elapsed=$(( $(date +%s) - start ))
+            printf '\r%s bench [%s%s] %s/%s %s (%ss)   ' "$spin" "$bar" "$empty" "$done_n" "$total" "$current" "$elapsed" >&2
+            tick=$((tick + 1))
+            sleep 0.2
+        done
+        printf '\r\033[K' >&2
+    fi
+    wait "$hf_pid" || rc=$?
     if [ "$rc" -ne 0 ]; then
         cat "$bench_log" >&2
         exit "$rc"
