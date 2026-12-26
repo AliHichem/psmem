@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-26
+
+### Added
+
+- Arrow-key installer prompts on a terminal: single-select for action/default, checkbox multi-select for implementations (`space` toggle, `a`/first `[all]` row for all, Enter confirm, `q` quits), with numbered prompts as fallback. Terminal settings are restored on exit, `q`, or Ctrl-C.
+
 ## [0.4.0] - 2026-12-26
 
 ### Changed

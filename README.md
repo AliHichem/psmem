@@ -32,7 +32,7 @@ Requirements: Linux, and the build tool for each implementation you install. Not
 ./install.sh
 ```
 
-The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, or `all`). On a terminal the menu shows each implementation's build tool and whether it is available and already installed, status lines are coloured (`NO_COLOR` disables this), and build output is shown only if a build fails. It can also be driven from arguments:
+The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, or `all`). On a terminal you pick with the arrow keys (or `jk`); for implementations, `space` toggles each one, `a` selects all, and `Enter` confirms (`q` quits). The menus show each implementation's build tool and whether it is available and already installed, status lines are coloured (`NO_COLOR` disables this), and build output is shown only if a build fails. On a terminal without arrow-key support it falls back to numbered prompts. It can also be driven from arguments:
 
 ```sh
 ./install.sh install all      # build and install every implementation

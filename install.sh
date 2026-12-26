@@ -88,8 +88,266 @@ menu_note() {
 	esac
 }
 
-# choose PROMPT OPTION...: prints the chosen option on stdout; menu goes to stderr.
-choose() {
+# --- Interactive prompts -------------------------------------------------
+# Raw mode (arrow keys, redraw in place) when stdin/stderr are TTYs and
+# stty/dd/od exist; otherwise numbered prompts. Menus go to stderr because
+# callers capture the result from stdout via $(...).
+
+menu_raw_ok() {
+	[ -t 0 ] && [ -t 2 ] && [ "${TERM:-dumb}" != dumb ] &&
+		command -v stty >/dev/null 2>&1 && command -v dd >/dev/null 2>&1 &&
+		command -v od >/dev/null 2>&1 && command -v mktemp >/dev/null 2>&1
+}
+
+tty_leave() {
+	trap - INT TERM 2>/dev/null || true
+	if [ -n "${m_saved:-}" ]; then
+		stty "$m_saved" 2>/dev/null
+	fi
+	if [ -n "${m_keyfile:-}" ]; then
+		rm -f -- "$m_keyfile"
+	fi
+	m_saved=
+	m_keyfile=
+}
+
+tty_abort() {
+	tty_leave
+	printf '\n' >&2
+	exit 130
+}
+
+tty_enter() {
+	m_saved=$(stty -g 2>/dev/null) || return 1
+	m_keyfile=$(mktemp) || {
+		stty "$m_saved" 2>/dev/null
+		return 1
+	}
+	stty -echo -icanon min 1 time 0 2>/dev/null || {
+		tty_leave
+		return 1
+	}
+	trap tty_abort INT TERM
+}
+
+# One byte from the terminal -> m_byte (decimal), or failure at EOF.
+read_byte() {
+	dd bs=1 count=1 of="$m_keyfile" 2>/dev/null || true
+	[ -s "$m_keyfile" ] || return 1
+	m_byte=$(od -An -tu1 "$m_keyfile" | tr -d ' ')
+	return 0
+}
+
+# Sets m_key: up|down|enter|space|allkey|digit|abort|eof|ignore, m_digit if digit.
+read_key() {
+	m_key=ignore
+	m_digit=
+	read_byte || {
+		m_key=eof
+		return 0
+	}
+	case $m_byte in
+	27)
+		read_byte || return 0
+		case $m_byte in
+		91 | 79)
+			read_byte || return 0
+			case $m_byte in
+			65) m_key=up ;;
+			66) m_key=down ;;
+			esac
+			;;
+		esac
+		;;
+	13 | 10) m_key=enter ;;
+	32) m_key=space ;;
+	3 | 4 | 113) m_key=abort ;;
+	106) m_key=down ;;
+	107) m_key=up ;;
+	97) m_key=allkey ;;
+	*)
+		if [ "$m_byte" -ge 49 ] && [ "$m_byte" -le 57 ]; then
+			m_key=digit
+			m_digit=$((m_byte - 48))
+		fi
+		;;
+	esac
+}
+
+# Redraws the menu in place on stderr. Cursor rests at the end of the hint line.
+draw_menu() {
+	if [ -n "${m_drawn:-}" ]; then
+		printf '\033[%dA' "$(($# + 1))" >&2
+	fi
+	printf '\r\033[K%s%s%s\n' "$c_bold" "$m_prompt" "$c_reset" >&2
+	i=1
+	for opt in "$@"; do
+		printf '\r\033[K' >&2
+		if [ "$i" -eq "$m_cur" ]; then
+			printf '%s  ❯ ' "$c_bold" >&2
+		else
+			printf '    ' >&2
+		fi
+		if [ "$m_mode" = many ]; then
+			case " $m_sel " in
+			*" $opt "*) printf '%s[x]%s ' "$c_green" "$c_reset" >&2 ;;
+			*) printf '[ ] ' >&2 ;;
+			esac
+		fi
+		printf '%-12s' "$opt" >&2
+		note=$(menu_note "$opt")
+		if [ -n "$note" ]; then
+			printf '  %s%s%s' "$c_dim" "$note" "$c_reset" >&2
+		fi
+		if [ "$i" -eq "$m_cur" ]; then
+			printf '%s' "$c_reset" >&2
+		fi
+		printf '\n' >&2
+		i=$((i + 1))
+	done
+	printf '\r\033[K' >&2
+	if [ "$m_mode" = many ]; then
+		hint='space toggle · a all/none · enter confirm · q quits'
+	else
+		hint='↑↓/jk move · enter select · digit picks · q quits'
+	fi
+	if [ -n "${m_hint_bad:-}" ]; then
+		printf '%s%s (nothing selected)%s' "$c_red" "$hint" "$c_reset" >&2
+	else
+		printf '%s%s%s' "$c_dim" "$hint" "$c_reset" >&2
+	fi
+	m_drawn=1
+}
+
+nth_opt() {
+	i=1
+	for opt in "$@"; do
+		if [ "$i" -eq "$m_cur" ]; then
+			printf '%s\n' "$opt"
+			return 0
+		fi
+		i=$((i + 1))
+	done
+}
+
+toggle_opt() {
+	case " $m_sel " in
+	*" $1 "*)
+		newsel=
+		for s in $m_sel; do
+			if [ "$s" != "$1" ]; then
+				newsel="$newsel $s"
+			fi
+		done
+		m_sel=$newsel
+		;;
+	*) m_sel="$m_sel $1" ;;
+	esac
+}
+
+# choose_raw MODE PROMPT OPTION...: MODE is one (single select) or many
+# (checkboxes; result is the selected options, space-separated, one line).
+choose_raw() {
+	m_mode=$1
+	shift
+	m_prompt=$1
+	shift
+	m_cur=1
+	m_sel=
+	m_hint_bad=
+	m_drawn=
+	tty_enter || return 1
+	result=
+	while :; do
+		draw_menu "$@"
+		read_key
+		case $m_key in
+		eof)
+			tty_leave
+			printf '\n' >&2
+			die "no input"
+			;;
+		abort)
+			tty_leave
+			printf '\n' >&2
+			exit 130
+			;;
+		up)
+			m_hint_bad=
+			if [ "$m_cur" -gt 1 ]; then
+				m_cur=$((m_cur - 1))
+			else
+				m_cur=$#
+			fi
+			;;
+		down)
+			m_hint_bad=
+			if [ "$m_cur" -lt "$#" ]; then
+				m_cur=$((m_cur + 1))
+			else
+				m_cur=1
+			fi
+			;;
+		digit)
+			if [ "$m_digit" -ge 1 ] && [ "$m_digit" -le "$#" ]; then
+				m_cur=$m_digit
+				m_hint_bad=
+				if [ "$m_mode" = one ]; then
+					result=$(nth_opt "$@")
+					break
+				fi
+				toggle_opt "$(nth_opt "$@")"
+			fi
+			;;
+		space)
+			if [ "$m_mode" = many ]; then
+				m_hint_bad=
+				toggle_opt "$(nth_opt "$@")"
+			fi
+			;;
+		allkey)
+			if [ "$m_mode" = many ]; then
+				m_hint_bad=
+				nsel=0
+				for s in $m_sel; do
+					nsel=$((nsel + 1))
+				done
+				if [ "$nsel" -eq "$#" ]; then
+					m_sel=
+				else
+					m_sel=
+					for opt in "$@"; do
+						m_sel="$m_sel $opt"
+					done
+				fi
+			fi
+			;;
+		enter)
+			if [ "$m_mode" = one ]; then
+				result=$(nth_opt "$@")
+				break
+			fi
+			if [ -z "$m_sel" ]; then
+				m_hint_bad=1
+			else
+				for opt in "$@"; do
+					case " $m_sel " in
+					*" $opt "*) result="$result $opt" ;;
+					esac
+				done
+				break
+			fi
+			;;
+		esac
+	done
+	draw_menu "$@"
+	tty_leave
+	printf '\n' >&2
+	printf '%s\n' "$result"
+}
+
+# choose_numbered PROMPT OPTION...: prints the chosen option on stdout; menu goes to stderr.
+choose_numbered() {
 	prompt=$1
 	shift
 	i=1
@@ -120,6 +378,30 @@ choose() {
 			i=$((i + 1))
 		done
 	done
+}
+
+# choose PROMPT OPTION...: arrow-key menu on a TTY, numbered prompt otherwise.
+choose() {
+	if menu_raw_ok; then
+		choose_raw one "$@" && return 0
+	fi
+	choose_numbered "$@"
+}
+
+# choose_impls: prints the chosen implementation(s), space-separated.
+# Arrow-key mode is a checkbox list over $IMPLS; numbered fallback keeps the
+# single-choice menu with an 'all' option.
+choose_impls() {
+	if menu_raw_ok; then
+		# shellcheck disable=SC2086 # word splitting of $IMPLS is intended
+		choose_raw many Implementation $IMPLS && return 0
+	fi
+	pick=$(choose_numbered Implementation $IMPLS all)
+	if [ "$pick" = all ]; then
+		printf '%s\n' "$IMPLS"
+	else
+		printf '%s\n' "$pick"
+	fi
 }
 
 installed_impls() {
@@ -268,12 +550,7 @@ fi
 
 if [ -z "$sel" ]; then
 	[ -t 0 ] || die "no implementation given; use go, rust, zig, nim, blood or all"
-	pick=$(choose "Implementation" go rust zig nim blood all)
-	if [ "$pick" = all ]; then
-		sel=$IMPLS
-	else
-		sel=$pick
-	fi
+	sel=$(choose_impls)
 fi
 
 # Normalize to IMPLS order without duplicates.
