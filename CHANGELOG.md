@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-26
+
+### Changed
+
+- `install.sh` preflights build tools per implementation before building anything, and the toolchains are documented in the implementation `AGENTS.md` files.
+
 ## [0.3.1] - 2026-12-26
 
 ### Added

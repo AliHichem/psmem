@@ -57,31 +57,41 @@ installed_impls() {
 	done
 }
 
-need() {
-	command -v "$1" >/dev/null 2>&1 || die "$1 is required to build $2"
+# preflight: checks the build tool of every selected implementation before any build starts.
+preflight() {
+	missing=
+	for i in $sel; do
+		case $i in
+		go) tool=go ;;
+		rust) tool=cargo ;;
+		zig) tool=zig ;;
+		nim) tool=nim ;;
+		blood) tool=blood ;;
+		esac
+		command -v "$tool" >/dev/null 2>&1 || missing="$missing
+  $tool (needed for $i)"
+	done
+	if [ -n "$missing" ]; then
+		die "missing build tools; install them and retry:$missing"
+	fi
 }
 
 build() {
 	case $1 in
 	go)
-		need go go
 		go build -C "$repo/implementations/go" -trimpath -o "$bindir/psmem_go" .
 		;;
 	rust)
-		need cargo rust
 		cargo build --release --locked --manifest-path "$repo/implementations/rust/Cargo.toml"
 		install -m 755 "$repo/implementations/rust/target/release/psmem_rust" "$bindir/psmem_rust"
 		;;
 	zig)
-		need zig zig
 		(cd "$repo/implementations/zig" && zig build -Doptimize=ReleaseSafe --prefix "$PREFIX")
 		;;
 	nim)
-		need nim nim
 		nim c -d:release --hints:off --nimcache:"$repo/implementations/nim/build/nimcache" --out:"$bindir/psmem_nim" "$repo/implementations/nim/src/main.nim" >/dev/null
 		;;
 	blood)
-		need blood blood
 		(cd "$repo/implementations/blood" && blood build -o "$bindir/psmem_blood")
 		;;
 	esac
@@ -115,6 +125,7 @@ pick_default() {
 }
 
 do_install() {
+	preflight
 	mkdir -p -- "$bindir"
 	for i in $sel; do
 		build "$i"

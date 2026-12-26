@@ -18,7 +18,15 @@ This repository holds several implementations of the same tool and a launcher th
 
 ## Install
 
-Requirements: Linux, and the toolchain for each implementation you install (Go for `go`, Cargo for `rust`, Zig 0.17.1 or newer for `zig`, Nim 2.0 or newer for `nim`, the Blood toolchain for `blood`). Nothing is installed with root.
+Requirements: Linux, and the build tool for each implementation you install. Nothing is installed with root, and the installer does not install compilers: it checks every selected tool first and lists all missing ones before it builds anything.
+
+| Implementation | Build tool | Minimum version |
+|---|---|---|
+| `go` | `go` | 1.27.5 (`go.mod`) |
+| `rust` | `cargo` | Rust 1.85 (edition 2024) |
+| `zig` | `zig` | 0.17.1 |
+| `nim` | `nim` | 2.0 (developed on 2.4.4) |
+| `blood` | `blood` | toolchain 0.0.23 (pre-alpha) |
 
 ```sh
 ./install.sh

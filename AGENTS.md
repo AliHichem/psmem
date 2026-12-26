@@ -56,7 +56,9 @@ implementations/blood/justfile `run`: `blood run`
 
 - Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|all ...]`. Selections are normalized to `IMPLS` order and deduplicated.
 - With no arguments it asks interactively. It needs a terminal: without one it dies with a usage message. Prompting for the action or the implementation happens only when that part is missing.
-- `IMPLS="go rust zig nim blood"` is hardcoded. Adding an implementation means: add it to `IMPLS`, add a `build()` case, add it to the impl menu (`choose "Implementation" go rust zig nim blood all`), and update the docs. The launcher needs no change.
+- `preflight` runs before any build in `do_install`: it maps each selected implementation to its tool (`go`, `cargo`, `zig`, `nim`, `blood`), lists every missing one, and exits 1 before creating `$bindir`. The installer never installs compilers.
+- Minimum toolchains: Go 1.27.5 (`go.mod`), Rust 1.85 with edition 2024 (`cargo`), Zig 0.17.1 (`build.zig.zon`), Nim 2.0, Blood toolchain 0.0.23. Update this list and the README table when one changes.
+- `IMPLS="go rust zig nim blood"` is hardcoded. Adding an implementation means: add it to `IMPLS`, add a `preflight()` and a `build()` case, add it to the impl menu (`choose "Implementation" go rust zig nim blood all`), and update the docs. The launcher needs no change.
 - Install location: `PREFIX` defaults to `$HOME/.local`, binaries go to `$PREFIX/bin`. No sudo.
 - Build commands:
   - Go: `go build -C "$repo/implementations/go" -trimpath -o "$bindir/psmem_go" .`
