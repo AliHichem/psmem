@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Render hyperfine benchmark results as bar charts.
+"""Render hyperfine benchmark results as one grouped bar diagram.
 
 Reads a hyperfine JSON export (schema v2: ``results[].measurements[]``)
-from the file named on the command line and prints two stacked
-horizontal bar charts, smallest first: mean wall time (speed) and mean
-peak resident memory, each labelled ``mean ± stddev``.
+from the file named on the command line and prints a single horizontal
+diagram: one group per implementation (ordered by CPU time, fastest
+first), each group with two adjacent bars — CPU (mean wall time, orange)
+on top and memory (mean peak RSS, light green) directly below, no gap
+between them, and a blank line between implementation groups.
 
-Layout notes: both charts are horizontal and stacked (not side by side,
-no vertical columns) because fixed-width text panels wrap destructively
-when the terminal is resized narrower than the printed lines, and
-letter-stacked vertical labels are hard to read. Every line is capped
-to the terminal width at print time. Bars use a linear scale, are
-separated by a blank line, and each implementation keeps its own colour
-in both charts on a TTY unless NO_COLOR is set.
+Each metric is scaled to its own worst value (a full-width bar means
+slowest for CPU, heaviest for memory), so bar lengths compare within a
+metric only; the printed ``mean ± stddev`` at the end of each bar carries
+the actual number. Every line is capped to the terminal width at print
+time. Colours are emitted on a TTY unless NO_COLOR is set.
 
-Used by the root justfile's ``bench`` recipe; the recipe skips the charts
+Used by the root justfile's ``bench`` recipe; the recipe skips the chart
 (with a warning) when python3 is unavailable.
 """
 
@@ -24,32 +24,12 @@ import shutil
 import statistics
 import sys
 
-# 256-colour palette keyed by implementation, in install.sh IMPLS order.
-# The same colour is used for an implementation in both charts so bars can
-# be matched across them; unknown names fall back to a deterministic pick.
-PALETTE = {
-    "go": 45,
-    "rust": 208,
-    "zig": 220,
-    "nim": 226,
-    "blood": 88,
-    "c": 27,
-    "odin": 141,
-    "d": 196,
-    "mojo": 201,
-}
+CPU_COLOR = 208    # orange
+MEM_COLOR = 157    # light green
 
 
-def impl_color(label: str) -> str:
-    code = PALETTE.get(label)
-    if code is None:
-        codes = list(PALETTE.values())
-        code = codes[sum(label.encode()) % len(codes)]
-    return f"\x1b[38;5;{code}m"
-
-
-def colored(label: str, text: str, color: bool) -> str:
-    return impl_color(label) + text + "\x1b[0m" if color else text
+def colored(code: int, text: str, color: bool) -> str:
+    return f"\x1b[38;5;{code}m{text}\x1b[0m" if color else text
 
 
 def fmt_ms(sec: float) -> str:
@@ -65,9 +45,9 @@ def fmt_mem(nbytes: float) -> str:
     return f"{kb / 1024 / 1024:.2f} GiB"
 
 
-def collect(data, key):
-    """(label, mean, stddev) per benchmark for `key`, smallest first."""
-    rows = []
+def metric(data, key):
+    """label -> (mean, stddev) for one hyperfine measurement key."""
+    out = {}
     for r in data["results"]:
         vals = [m[key]["value"] for m in r["measurements"]
                 if m.get(key) and m[key].get("value") is not None]
@@ -75,27 +55,13 @@ def collect(data, key):
             continue
         label = r["command"].removesuffix(" -n 100").removeprefix("psmem_")
         sd = statistics.stdev(vals) if len(vals) > 1 else 0.0
-        rows.append((label, statistics.mean(vals), sd))
-    rows.sort(key=lambda row: row[1])
-    return rows
+        out[label] = (statistics.mean(vals), sd)
+    return out
 
 
-def chart(title, rows, fmt, color, cols):
-    if not rows:
-        print(f"\n{title}: no data")
-        return
-    labels = [f"{fmt(mean)} ± {fmt(sd)}" for _, mean, sd in rows]
-    name_w = max(len(label) for label, _, _ in rows)
-    value_w = max(len(text) for text in labels)
-    bar_max = max(10, min(50, cols - name_w - value_w - 4))
-    worst = rows[-1][1]
-    print(f"\n{title} — smallest first")
-    for i, ((label, mean, sd), text) in enumerate(zip(rows, labels)):
-        if i > 0:
-            print()
-        plain = "█" * max(1, round(mean / worst * bar_max))
-        bar = colored(label, plain, color)
-        print(f"{label:<{name_w}} {bar}{' ' * (bar_max - len(plain))} {text}")
+def bar(mean, worst, bar_max, code, color):
+    plain = "█" * max(1, round(mean / worst * bar_max))
+    return colored(code, plain, color) + " " * (bar_max - len(plain))
 
 
 def main() -> int:
@@ -103,10 +69,39 @@ def main() -> int:
         data = json.load(f)
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     cols = int(os.environ.get("COLUMNS") or shutil.get_terminal_size().columns)
-    chart("bench results — speed (mean wall time)",
-          collect(data, "time_wall_clock"), fmt_ms, color, cols)
-    chart("bench results — memory (mean peak)",
-          collect(data, "memory_peak_resident"), fmt_mem, color, cols)
+
+    cpu = metric(data, "time_wall_clock")
+    mem = metric(data, "memory_peak_resident")
+    labels = sorted(set(cpu) | set(mem), key=lambda l: cpu.get(l, (float("inf"), 0))[0])
+    if not labels:
+        print("\nbench results: no data")
+        return 0
+
+    texts = {}
+    for label in labels:
+        texts[label] = []
+        if label in cpu:
+            mean, sd = cpu[label]
+            texts[label].append((CPU_COLOR, f"{fmt_ms(mean)} ± {fmt_ms(sd)}", mean))
+        if label in mem:
+            mean, sd = mem[label]
+            texts[label].append((MEM_COLOR, f"{fmt_mem(mean)} ± {fmt_mem(sd)}", mean))
+    name_w = max(len(label) for label in labels)
+    value_w = max(len(text) for row in texts.values() for _, text, _ in row)
+    bar_max = max(10, min(50, cols - name_w - value_w - 4))
+    worst_cpu = max((mean for mean, _ in cpu.values()), default=1)
+    worst_mem = max((mean for mean, _ in mem.values()), default=1)
+
+    print("\nbench results — cpu vs memory (bars scaled per metric)")
+    print(f"{'':<{name_w}} {colored(CPU_COLOR, '███', color)} cpu (mean wall time)   "
+          f"{colored(MEM_COLOR, '███', color)} memory (mean peak)")
+    for i, label in enumerate(labels):
+        if i > 0:
+            print()
+        for j, (code, text, mean) in enumerate(texts[label]):
+            worst = worst_cpu if code == CPU_COLOR else worst_mem
+            name = f"{label:<{name_w}}" if j == 0 else " " * name_w
+            print(f"{name} {bar(mean, worst, bar_max, code, color)} {text}")
     return 0
 
 
