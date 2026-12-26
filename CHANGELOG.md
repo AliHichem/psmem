@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-26
+
+### Changed
+
+- Bench hides raw hyperfine output (shown only on failure) and shows a spinner/progress bar with the current benchmark and elapsed time on a terminal while benchmarks run.
+
 ## [0.6.2] - 2026-12-26
 
 ### Changed

@@ -27,9 +27,14 @@ bench:
     done
     echo "bench:$found"
     bench_json=$(mktemp)
-    trap 'rm -f "$bench_json"' EXIT
+    bench_log=$(mktemp)
+    trap 'rm -f "$bench_json" "$bench_log"' EXIT
     rc=0
-    hyperfine -N --warmup 5 --export-json "$bench_json" "$@" || rc=$?
+    hyperfine -N --warmup 5 --export-json "$bench_json" "$@" >"$bench_log" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        cat "$bench_log" >&2
+        exit "$rc"
+    fi
     if [ "$rc" -eq 0 ] && [ -s "$bench_json" ]; then
         if command -v python3 >/dev/null 2>&1; then
             python3 scripts/bench_chart.py "$bench_json"
