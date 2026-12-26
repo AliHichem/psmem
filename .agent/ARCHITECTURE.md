@@ -19,7 +19,7 @@ implementations/<impl>/     one tool per directory; each has AGENTS.md, justfile
 
 ```
 /proc/<pid>/comm            ┐
-/proc/<pid>/smaps_rollup    ├─ scan (per pid, read to EOF; caps 64 KiB pid, 1 MiB meminfo)
+/proc/<pid>/smaps_rollup    ├─ scan (per pid, read to EOF)
 /proc/meminfo               ┘        │
                                      ▼   (Nim caps reads at 64 KiB per pid file, 1 MiB meminfo; see its AGENTS.md)
                     per-program aggregation (name → procs, PSS sum, skipped count)
