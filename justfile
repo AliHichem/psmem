@@ -1,5 +1,33 @@
 # Choose an implementation, then run its justfile's `run` recipe.
 
+# Benchmark every installed implementation (psmem_* found on PATH) with hyperfine
+bench:
+    #!/usr/bin/env sh
+    set -eu
+    command -v hyperfine >/dev/null 2>&1 || { echo "bench: hyperfine not found on PATH" >&2; exit 1; }
+    found=""
+    oldIFS=$IFS
+    IFS=:
+    for dir in $PATH; do
+        [ -n "$dir" ] || dir=.
+        for f in "$dir"/psmem_*; do
+            [ -x "$f" ] || continue
+            name=${f##*/psmem_}
+            case " $found " in
+                *" $name "*) continue ;;
+            esac
+            found="$found $name"
+        done
+    done
+    IFS=$oldIFS
+    [ -n "$found" ] || { echo "bench: no installed psmem_* binaries found on PATH (run ./install.sh install all)" >&2; exit 1; }
+    set --
+    for name in $found; do
+        set -- "$@" "psmem_$name -n 100"
+    done
+    echo "bench:$found"
+    exec hyperfine -N --warmup 5 "$@"
+
 # Run an implementation; prompts when no name is given (`just run zig`)
 run impl="":
     #!/usr/bin/env sh

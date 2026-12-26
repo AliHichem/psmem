@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- Root `justfile` `bench` recipe: benchmarks every installed implementation (`psmem_*` found on `PATH`) with `hyperfine -N --warmup 5 'psmem_<impl> -n 100'` and exports hyperfine JSON. Errors when hyperfine or no installed binaries are found.
+
 ## [0.5.0] - 2026-12-26
 
 Four more implementations bring the total to nine.
