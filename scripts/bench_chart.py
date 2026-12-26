@@ -4,8 +4,9 @@
 Reads a hyperfine JSON export (schema v2: ``results[].measurements[]``)
 from the file named on the command line and prints two charts, smallest
 first: mean wall time (speed) and mean peak resident memory. Bars use a
-linear scale sized to the terminal width and are coloured green/yellow/red
-by relative position on a TTY unless NO_COLOR is set.
+linear scale sized to the terminal width, are separated by a blank line,
+and each implementation keeps its own colour in both charts on a TTY
+unless NO_COLOR is set.
 
 Used by the root justfile's ``bench`` recipe; the recipe skips the charts
 (with a warning) when python3 is unavailable.
@@ -16,6 +17,30 @@ import os
 import shutil
 import statistics
 import sys
+
+
+# 256-colour palette keyed by implementation, in install.sh IMPLS order.
+# The same colour is used for an implementation in both charts so bars can
+# be matched across them; unknown names fall back to a deterministic pick.
+PALETTE = {
+    "go": 45,
+    "rust": 208,
+    "zig": 220,
+    "nim": 226,
+    "blood": 88,
+    "c": 27,
+    "odin": 141,
+    "d": 196,
+    "mojo": 201,
+}
+
+
+def impl_color(label: str) -> str:
+    code = PALETTE.get(label)
+    if code is None:
+        codes = list(PALETTE.values())
+        code = codes[sum(label.encode()) % len(codes)]
+    return f"\x1b[38;5;{code}m"
 
 
 def fmt_ms(sec: float) -> str:
@@ -50,14 +75,13 @@ def chart(data, title, key, fmt, color):
     value_w = max(len(text) for text in labels)
     cols = int(os.environ.get("COLUMNS") or shutil.get_terminal_size().columns)
     bar_max = max(10, min(60, cols - name_w - value_w - 4))
-    best, worst = rows[0][1], rows[-1][1]
+    worst = rows[-1][1]
     print(f"\n{title} — smallest first (bar = mean, linear scale)")
-    for (label, mean, sd), text in zip(rows, labels):
+    for i, ((label, mean, sd), text) in enumerate(zip(rows, labels)):
+        if i > 0:
+            print()
         plain = "█" * max(1, round(mean / worst * bar_max))
-        bar = plain
-        if color and worst > best:
-            t = (mean - best) / (worst - best)
-            bar = ("\x1b[32m" if t < 0.34 else "\x1b[33m" if t < 0.67 else "\x1b[31m") + plain + "\x1b[0m"
+        bar = impl_color(label) + plain + "\x1b[0m" if color else plain
         print(f"{label:<{name_w}} {bar}{' ' * (bar_max - len(plain))} {text}")
 
 
