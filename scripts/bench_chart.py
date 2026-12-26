@@ -11,9 +11,10 @@ title and legend lines above them; one blank line follows the legend).
 
 Each metric is scaled to its own worst value (a full-width bar means
 slowest for CPU, heaviest for memory), so bar lengths compare within a
-metric only; the printed ``mean ± stddev`` at the end of each bar carries
-the actual number. Every line is capped to the terminal width at print
-time. Colours are emitted on a TTY unless NO_COLOR is set.
+metric only; the ``mean ± stddev`` printed in light gray to the left of
+each bar (right-aligned in a column, so all bars start at the same x)
+carries the actual number. Every line is capped to the terminal width
+at print time. Colours are emitted on a TTY unless NO_COLOR is set.
 
 Used by the root justfile's ``bench`` recipe; the recipe skips the chart
 (with a warning) when python3 is unavailable.
@@ -60,11 +61,14 @@ def metric(data, key):
     return out
 
 
+GRAY = 245  # light gray for the value column
+
+
 def bar(mean, worst, bar_max, code, color):
     # U+25AC BLACK RECTANGLE renders mid-height in the cell: thin bars,
     # unlike U+2588 FULL BLOCK which fills the whole line height.
     plain = "▬" * max(1, round(mean / worst * bar_max))
-    return colored(code, plain, color) + " " * (bar_max - len(plain))
+    return colored(code, plain, color)
 
 
 def main() -> int:
@@ -96,14 +100,16 @@ def main() -> int:
     worst_mem = max((mean for mean, _ in mem.values()), default=1)
 
     print("\nbench results — cpu vs memory (bars scaled per metric)")
-    print(f"{'':<{name_w}} {colored(CPU_COLOR, '▬▬▬', color)} cpu (mean wall time)   "
+    indent = " " * (name_w + 1 + value_w + 1)
+    print(f"{indent}{colored(CPU_COLOR, '▬▬▬', color)} cpu (mean wall time)   "
           f"{colored(MEM_COLOR, '▬▬▬', color)} memory (mean peak)")
     print()
     for label in labels:
         for j, (code, text, mean) in enumerate(texts[label]):
             worst = worst_cpu if code == CPU_COLOR else worst_mem
             name = f"{label:<{name_w}}" if j == 0 else " " * name_w
-            print(f"{name} {bar(mean, worst, bar_max, code, color)} {text}")
+            value = colored(GRAY, text.rjust(value_w), color)
+            print(f"{name} {value} {bar(mean, worst, bar_max, code, color)}")
     return 0
 
 
