@@ -2,19 +2,7 @@
 
 Read-only Linux tool: per-program PSS from `/proc/<pid>/smaps_rollup`, `comm`, `/proc/meminfo`. Prints a table or JSON. No root for your own processes.
 
-One repo, several implementations of the same tool, plus a launcher and an installer. This file routes; load an implementation's `AGENTS.md` only for the one you touch. `CLAUDE.md` is a symlink to this file.
-
-## Routing
-
-| Task | Read |
-|---|---|
-| Launcher `psmem` | Launcher below |
-| Installer `install.sh`, toolchains | Installer below |
-| An implementation | `implementations/<name>/AGENTS.md` |
-| Versions, tags | Versions below |
-| User docs | `README.md` (user), `CHANGELOG.md` (Keep a Changelog) |
-| Task runner | `justfile`: `just run [go\|rust\|zig\|nim\|blood]` runs the named impl's `run`, prompts without a name |
-| Screenshot | `docs/screenshot.png` (in README) |
+One repo, several implementations of the same tool, plus a launcher and an installer. Routing: `.agent/ROUTING.md` (task → file). Layout and data flow: `.agent/ARCHITECTURE.md`. Load an implementation's `AGENTS.md` only for the one you touch. `CLAUDE.md` is a symlink to this file.
 
 ## Implementations
 
@@ -96,6 +84,6 @@ PREFIX=$(mktemp -d) XDG_CONFIG_HOME=$(mktemp -d) ./install.sh install all   # th
 
 ## Maintenance
 
-Update this file and the affected `implementations/<name>/AGENTS.md` in the same change when any of these change: implementation added, removed, renamed, or its status; launcher commands, flags, config path/format, name validation; installer args, prompts, install location, build commands, preflight, default or uninstall rules; module layout; dependencies or toolchain versions; version scheme, tags, or a bump; CLI flags, defaults, JSON schema; privilege model.
+Update this file, `.agent/ROUTING.md`, `.agent/ARCHITECTURE.md`, and the affected `implementations/<name>/AGENTS.md` in the same change when any of these change: implementation added, removed, renamed, or its status; launcher commands, flags, config path/format, name validation; installer args, prompts, install location, build commands, preflight, default or uninstall rules; module layout; dependencies or toolchain versions; version scheme, tags, or a bump; CLI flags, defaults, JSON schema; privilege model.
 
 Bug fixes and refactors that keep the design need no update. A context file that contradicts the code is a bug: fix it in the same change.
