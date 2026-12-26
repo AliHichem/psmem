@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-26
+
+### Changed
+
+- Bench chart rendering moves to `scripts/bench_chart.py` (python3 stdlib; skipped with a warning when `python3` is missing), with chart rows separated and bars coloured per implementation.
+
 ## [0.6.1] - 2026-12-26
 
 ### Added
