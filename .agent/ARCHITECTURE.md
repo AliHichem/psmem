@@ -47,6 +47,7 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 
 - Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|all ...]`. Selections normalized to `IMPLS` order, deduplicated. `IMPLS="go rust zig nim blood"` is hardcoded.
 - No args: prompts, needs a TTY. A prompt appears only when its part is missing.
+- Presentation is shell-only, by design: the installer is the bootstrap, so it must not require Go or Rust (or any impl toolchain) to install the others. On a TTY it prints a header, annotates menu options with build-tool availability and installed state, and colours status lines (gated on stderr being a TTY; `NO_COLOR` disables). Piped runs stay plain. Per-impl build output is captured to a temp log shown only on failure.
 - Install prefix `PREFIX`, default `$HOME/.local`; binaries to `$PREFIX/bin`. No sudo.
 - `preflight()` runs before any build: maps each impl to its tool, lists every missing one, exits 1 before creating `$bindir`. The installer never installs compilers.
 - `pick_default`: keep config default if installed; else prompt on a TTY when several are installed, else first in `IMPLS`. Always writes config.

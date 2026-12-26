@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+### Changed
+
+- `install.sh` presentation: header, menus annotated with build-tool availability and installed state, coloured status on a terminal (`NO_COLOR` honoured, plain when piped), and per-implementation build output shown only on failure. Still POSIX `sh` — no Go/Rust installer, so installing one implementation never requires another's toolchain.
+
 ## [0.3.2] - 2026-12-26
 
 ### Changed
