@@ -189,10 +189,23 @@ draw_menu() {
 			printf '    ' >&2
 		fi
 		if [ "$m_mode" = many ]; then
-			case " $m_sel " in
-			*" $opt "*) printf '%s[x]%s ' "$c_green" "$c_reset" >&2 ;;
-			*) printf '[ ] ' >&2 ;;
-			esac
+			if [ "$opt" = all ]; then
+				# [all] is checked when every real option is selected.
+				nsel=0
+				for s in $m_sel; do
+					nsel=$((nsel + 1))
+				done
+				if [ "$nsel" -eq $(($# - 1)) ]; then
+					printf '%s[x]%s ' "$c_green" "$c_reset" >&2
+				else
+					printf '[ ] ' >&2
+				fi
+			else
+				case " $m_sel " in
+				*" $opt "*) printf '%s[x]%s ' "$c_green" "$c_reset" >&2 ;;
+				*) printf '[ ] ' >&2 ;;
+				esac
+			fi
 		fi
 		printf '%-12s' "$opt" >&2
 		note=$(menu_note "$opt")
@@ -207,7 +220,7 @@ draw_menu() {
 	done
 	printf '\r\033[K' >&2
 	if [ "$m_mode" = many ]; then
-		hint='space toggle · a all/none · enter confirm · q quits'
+		hint='space toggle · [all] toggles all · enter confirm · q quits'
 	else
 		hint='↑↓/jk move · enter select · digit picks · q quits'
 	fi
@@ -231,6 +244,28 @@ nth_opt() {
 }
 
 toggle_opt() {
+	if [ "$1" = all ]; then
+		# Toggle every real option (m_opts minus the all row itself).
+		total=0
+		for o in $m_opts; do
+			if [ "$o" != all ]; then
+				total=$((total + 1))
+			fi
+		done
+		nsel=0
+		for s in $m_sel; do
+			nsel=$((nsel + 1))
+		done
+		m_sel=
+		if [ "$nsel" -ne "$total" ]; then
+			for o in $m_opts; do
+				if [ "$o" != all ]; then
+					m_sel="$m_sel $o"
+				fi
+			done
+		fi
+		return 0
+	fi
 	case " $m_sel " in
 	*" $1 "*)
 		newsel=
@@ -253,6 +288,7 @@ choose_raw() {
 	m_prompt=$1
 	shift
 	m_cur=1
+	m_opts=$*
 	m_sel=
 	m_hint_bad=
 	m_drawn=
@@ -308,23 +344,21 @@ choose_raw() {
 		allkey)
 			if [ "$m_mode" = many ]; then
 				m_hint_bad=
-				nsel=0
-				for s in $m_sel; do
-					nsel=$((nsel + 1))
-				done
-				if [ "$nsel" -eq "$#" ]; then
-					m_sel=
-				else
-					m_sel=
-					for opt in "$@"; do
-						m_sel="$m_sel $opt"
-					done
-				fi
+				toggle_opt all
 			fi
 			;;
 		enter)
 			if [ "$m_mode" = one ]; then
 				result=$(nth_opt "$@")
+				break
+			fi
+			if [ "$(nth_opt "$@")" = all ]; then
+				# Enter on the [all] row confirms everything at once.
+				for opt in "$@"; do
+					if [ "$opt" != all ]; then
+						result="$result $opt"
+					fi
+				done
 				break
 			fi
 			if [ -z "$m_sel" ]; then
@@ -389,12 +423,12 @@ choose() {
 }
 
 # choose_impls: prints the chosen implementation(s), space-separated.
-# Arrow-key mode is a checkbox list over $IMPLS; numbered fallback keeps the
-# single-choice menu with an 'all' option.
+# Arrow-key mode is a checkbox list over $IMPLS plus an [all] row; numbered
+# fallback keeps the single-choice menu with an 'all' option.
 choose_impls() {
 	if menu_raw_ok; then
 		# shellcheck disable=SC2086 # word splitting of $IMPLS is intended
-		choose_raw many Implementation $IMPLS && return 0
+		choose_raw many Implementation $IMPLS all && return 0
 	fi
 	pick=$(choose_numbered Implementation $IMPLS all)
 	if [ "$pick" = all ]; then
