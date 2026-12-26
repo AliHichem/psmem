@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-26
+
+### Changed
+
+- Bench diagram polish: thin bars (U+25AC rectangles, no empty lines between rows, one blank line after the legend), values left of the bars right-aligned in a column, and mean only (stddev dropped).
+
 ## [0.6.4] - 2026-12-26
 
 ### Changed

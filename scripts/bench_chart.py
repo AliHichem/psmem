@@ -6,7 +6,8 @@ from the file named on the command line and prints a single horizontal
 diagram: one group per implementation (ordered by CPU time, fastest
 first), each group with two adjacent bars — CPU (mean wall time, orange)
 on top and memory (mean peak RSS, light green) directly below, no gap
-between them, and a blank line between implementation groups.
+between them or between groups (groups are consecutive lines, like the
+title and legend lines above them).
 
 Each metric is scaled to its own worst value (a full-width bar means
 slowest for CPU, heaviest for memory), so bar lengths compare within a
@@ -95,9 +96,7 @@ def main() -> int:
     print("\nbench results — cpu vs memory (bars scaled per metric)")
     print(f"{'':<{name_w}} {colored(CPU_COLOR, '███', color)} cpu (mean wall time)   "
           f"{colored(MEM_COLOR, '███', color)} memory (mean peak)")
-    for i, label in enumerate(labels):
-        if i > 0:
-            print()
+    for label in labels:
         for j, (code, text, mean) in enumerate(texts[label]):
             worst = worst_cpu if code == CPU_COLOR else worst_mem
             name = f"{label:<{name_w}}" if j == 0 else " " * name_w
