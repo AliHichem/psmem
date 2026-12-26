@@ -1,0 +1,5 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Run psmem_zig from source (ReleaseSafe build)
+run:
+    zig build run -Doptimize=ReleaseSafe

@@ -1,0 +1,2 @@
+run *args:
+    blood run -- {{args}}

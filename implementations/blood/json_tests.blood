@@ -1,0 +1,33 @@
+namespace psmem_blood
+
+test "share formatting matches Rust float output" {
+    assert share_text(0.0) == "0"
+    assert share_text(100.0) == "100"
+    assert share_text(31.25) == "31.25"
+    assert share_text(0.00001) == "0.00001"
+    assert share_text(1e-7) == "1e-7"
+}
+
+test "strings are escaped like serde_json" {
+    assert json_string("a\"b\\c\n") == "\"a\\\"b\\\\c\\n\""
+    assert json_string("\u{1}") == "\"\\u0001\""
+}
+
+test "report JSON has the Rust schema and key order" {
+    let progs: Vec<Program> = Vec.new()
+    progs.push(Program { name: "omp", procs: 2, pss_kb: 1024 })
+    let rep = Report { programs: progs, used_kb: 1024, total_kb: 4096, skipped: 0 }
+    let want = "{\n  \"total_kb\": 4096,\n  \"used_kb\": 1024,\n  \"program_count\": 1,\n  \"skipped\": 0,\n  \"programs\": [\n    {\n      \"name\": \"omp\",\n      \"procs\": 2,\n      \"pss_kb\": 1024,\n      \"share_percent\": 100\n    }\n  ]\n}\n"
+    assert json_report(rep, 0) == want
+}
+
+test "JSON programs honour top while program_count counts everything" {
+    let progs: Vec<Program> = Vec.new()
+    progs.push(Program { name: "a", procs: 1, pss_kb: 10 })
+    progs.push(Program { name: "b", procs: 1, pss_kb: 5 })
+    let rep = Report { programs: progs, used_kb: 15, total_kb: 100, skipped: 0 }
+    let out = json_report(rep, 1)
+    assert std.text.contains(out, "\"program_count\": 2")
+    assert std.text.contains(out, "\"name\": \"a\"")
+    assert !std.text.contains(out, "\"name\": \"b\"")
+}

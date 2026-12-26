@@ -1,0 +1,45 @@
+namespace psmem_blood
+
+fn kb_value_of(text: str, key: str) -> u64 {
+    let v: u64 = 0
+    match kb_field(text, key) {
+        KbField.Value(n) => {
+            v = n
+        }
+        _ => {}
+    }
+    v
+}
+
+test "Pss is read from the exact Pss line, not Pss_Anon" {
+    let text = "Rss:  9 kB\nPss_Anon:  99 kB\nPss:  1234 kB\n"
+    assert kb_value_of(text, "Pss:") == 1234
+}
+
+test "a missing key is Missing and a key with no value is Bad" {
+    let missing = match kb_field("Rss: 9 kB\n", "Pss:") {
+        KbField.Missing => true,
+        _ => false,
+    }
+    let bad = match kb_field("Pss:\n", "Pss:") {
+        KbField.Bad => true,
+        _ => false,
+    }
+    assert missing
+    assert bad
+}
+
+test "comm drops exactly one trailing newline" {
+    assert comm_name("omp\n") == "omp"
+    assert comm_name("omp") == "omp"
+    assert comm_name("a\n\n") == "a\n"
+}
+
+test "format_kb picks KiB, MiB and GiB with the Rust precision" {
+    assert format_kb(512) == "512 KiB"
+    assert format_kb(1023) == "1023 KiB"
+    assert format_kb(1024) == "1.0 MiB"
+    assert format_kb(1536) == "1.5 MiB"
+    assert format_kb(1048576) == "1.00 GiB"
+    assert format_kb(33554432) == "32.00 GiB"
+}

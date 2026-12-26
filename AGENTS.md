@@ -12,8 +12,8 @@ One repository holds several implementations of the same tool and a launcher plu
 |------|--------|--------|----------|
 | Go | implemented | `psmem_go` | `implementations/go` |
 | Rust | implemented | `psmem_rust` | `implementations/rust` |
-| Zig | planned | `psmem_zig` | not present; not in the installer menu yet |
-| Blood | planned | `psmem_blood` | not present; not in the installer menu yet |
+| Zig | implemented | `psmem_zig` | `implementations/zig` |
+| Blood | implemented (pre-alpha toolchain) | `psmem_blood` | `implementations/blood` |
 
 ## Layout (tracked files)
 
@@ -29,6 +29,10 @@ implementations/go/        Go implementation, see implementations/go/AGENTS.md
 implementations/go/justfile    `run`: `go run .`
 implementations/rust/      Rust implementation, see implementations/rust/AGENTS.md
 implementations/rust/justfile  `run`: `cargo run --release --locked`
+implementations/zig/      Zig implementation, see implementations/zig/AGENTS.md
+implementations/zig/justfile   `run`: `zig build run -Doptimize=ReleaseSafe`
+implementations/blood/    Blood implementation, see implementations/blood/AGENTS.md
+implementations/blood/justfile `run`: `blood run`
 ```
 
 ## Launcher: `psmem`
@@ -47,13 +51,15 @@ implementations/rust/justfile  `run`: `cargo run --release --locked`
 
 ## Installer: `install.sh`
 
-- Usage: `install.sh [install|uninstall] [go|rust|all ...]`. Selections are normalized to `IMPLS` order and deduplicated.
+- Usage: `install.sh [install|uninstall] [go|rust|zig|blood|all ...]`. Selections are normalized to `IMPLS` order and deduplicated.
 - With no arguments it asks interactively. It needs a terminal: without one it dies with a usage message. Prompting for the action or the implementation happens only when that part is missing.
-- `IMPLS="go rust"` is hardcoded. Adding an implementation means: add it to `IMPLS`, add a `build()` case, add it to the impl menu (`choose "Implementation" go rust all`), and update the docs. The launcher needs no change.
+- `IMPLS="go rust zig blood"` is hardcoded. Adding an implementation means: add it to `IMPLS`, add a `build()` case, add it to the impl menu (`choose "Implementation" go rust zig blood all`), and update the docs. The launcher needs no change.
 - Install location: `PREFIX` defaults to `$HOME/.local`, binaries go to `$PREFIX/bin`. No sudo.
 - Build commands:
   - Go: `go build -C "$repo/implementations/go" -trimpath -o "$bindir/psmem_go" .`
   - Rust: `cargo build --release --locked --manifest-path "$repo/implementations/rust/Cargo.toml"`, then `install -m 755` of `target/release/psmem_rust`.
+  - Zig: `zig build -Doptimize=ReleaseSafe --prefix "$PREFIX"` run from `implementations/zig`; installs `$bindir/psmem_zig` (`zig` 0.17.1 or newer).
+  - Blood: `blood build -o "$bindir/psmem_blood"` run from `implementations/blood`.
 - Installs the launcher as `$bindir/psmem`. Warns when `$bindir` is not on `PATH`.
 - Default selection (`pick_default`): keep the config's default if it is installed. Otherwise prompt on a TTY when more than one is installed, or take the first in `IMPLS` order. Always writes the config.
 - Uninstall: removes the selected binaries. If none remain, it also removes `$bindir/psmem`, the config file, and the config directory when empty. Otherwise it re-runs default selection.
@@ -68,7 +74,7 @@ Each implementation has its own version, independent of the launcher. Both imple
 
 ## Versions and tags
 
-- Launcher `0.2.0` (`psmem`); Go `0.1.3`; Rust `0.1.3`.
+- Launcher `0.2.0` (`psmem`); Go `0.1.3`; Rust `0.1.3`; Zig `0.1.0`; Blood `0.1.0`.
 - Git tags: `v0.1.1` and `v0.1.3` are Go-implementation releases (there is no `v0.1.2`). `rust-v0.1.1`, `rust-v0.1.2`, `rust-v0.1.3` are the imported rsmem history.
 - Tags exist locally only. Nothing has been pushed.
 
@@ -97,7 +103,8 @@ Each implementation has its own version, independent of the launcher. Both imple
 
 ## Open items
 
-- Zig and Blood implementations are not started.
+- Blood is pre-alpha: its toolchain is `0.0.23`, and `blood lint` reports one advisory (`join5`, 8 string parameters) that is left as is.
+- Zig 0.17 removed `b.args`, so `zig build run` cannot forward flags; run `zig-out/bin/psmem_zig` directly.
 - No license chosen: "No license has been chosen yet."
 - Launcher-under-sudo does not work by design: `sudo` changes `HOME`, so the config is not found. Document `sudo ~/.local/bin/psmem_go` style invocations instead.
 

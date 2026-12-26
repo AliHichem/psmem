@@ -1,0 +1,21 @@
+namespace psmem_blood
+
+/// Column count of stdout when it is a terminal, or None otherwise.
+pub fn stdout_cols() -> Option<u64> needs { std.sys.Tty } {
+    let fd = std.os.from_raw(1)
+    let cols: Option<u64> = try {
+        Option.Some(std.sys.Tty.winsize(fd)?.cols.to_u64())
+    } catch {
+        std.sys.IoError { .. } => Option.None,
+    }
+    let _raw = std.os.into_raw(move fd)
+    cols
+}
+
+/// True when NO_COLOR is set to a non-empty value.
+pub fn no_color() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("NO_COLOR") {
+        Option.Some { value } => true,
+        Option.None => false,
+    }
+}

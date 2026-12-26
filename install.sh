@@ -1,8 +1,8 @@
 #!/bin/sh
-# Installs or removes the psmem launcher and its implementations (go, rust).
+# Installs or removes the psmem launcher and its implementations (go, rust, zig, blood).
 set -eu
 
-IMPLS="go rust"
+IMPLS="go rust zig blood"
 PREFIX=${PREFIX:-$HOME/.local}
 bindir=$PREFIX/bin
 config_file=${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl
@@ -10,7 +10,7 @@ repo=$(dirname -- "$(readlink -f -- "$0")")
 
 usage() {
 	cat <<'EOF'
-usage: install.sh [install|uninstall] [go|rust|all ...]
+usage: install.sh [install|uninstall] [go|rust|zig|blood|all ...]
 
 Installs into $PREFIX/bin (default ~/.local/bin). The default implementation
 is stored in ${XDG_CONFIG_HOME:-~/.config}/psmem/impl.
@@ -71,6 +71,14 @@ build() {
 		need cargo rust
 		cargo build --release --locked --manifest-path "$repo/implementations/rust/Cargo.toml"
 		install -m 755 "$repo/implementations/rust/target/release/psmem_rust" "$bindir/psmem_rust"
+		;;
+	zig)
+		need zig zig
+		(cd "$repo/implementations/zig" && zig build -Doptimize=ReleaseSafe --prefix "$PREFIX")
+		;;
+	blood)
+		need blood blood
+		(cd "$repo/implementations/blood" && blood build -o "$bindir/psmem_blood")
 		;;
 	esac
 	printf 'installed psmem_%s\n' "$1"
@@ -135,7 +143,7 @@ sel=
 for a in "$@"; do
 	case $a in
 	install | uninstall) action=$a ;;
-	go | rust) sel="$sel $a" ;;
+	go | rust | zig | blood) sel="$sel $a" ;;
 	all) sel="$sel $IMPLS" ;;
 	-h | --help)
 		usage
@@ -154,8 +162,8 @@ if [ -z "$action" ]; then
 fi
 
 if [ -z "$sel" ]; then
-	[ -t 0 ] || die "no implementation given; use go, rust or all"
-	pick=$(choose "Implementation" go rust all)
+	[ -t 0 ] || die "no implementation given; use go, rust, zig, blood or all"
+	pick=$(choose "Implementation" go rust zig blood all)
 	if [ "$pick" = all ]; then
 		sel=$IMPLS
 	else

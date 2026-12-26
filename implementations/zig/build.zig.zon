@@ -1,0 +1,18 @@
+.{
+    // Name used by packages that depend on this one.
+    .name = .psmem_zig,
+    // Semantic version of the psmem_zig binary.
+    .version = "0.1.0",
+    // Globally unique package identifier. Generated once by the toolchain and
+    // never changed; see `zig init` for the rules.
+        .fingerprint = 0x4a6e975fdae70a8e,
+    // Earliest Zig version this package supports.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    // Files that are part of the package.
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

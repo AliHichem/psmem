@@ -1,0 +1,163 @@
+namespace psmem_blood
+
+const VERSION: str = "0.1.0"
+const FALLBACK_WIDTH: u64 = 80
+
+enum Parsed {
+    Run { top: u64, needle: str, json: bool },
+    Version,
+    Help,
+    Fail { msg: str },
+}
+
+const HELP: str = "Memory (PSS) per program name on Linux, read-only, from /proc\n\nUsage: psmem_blood [OPTIONS]\n\nOptions:\n  -n <TOP>       Show the top N programs (0 shows all) [default: 50]\n  -p <NAME>      Only programs whose name contains NAME (case-insensitive)\n      --json     Print JSON instead of a table\n  -h, --help     Print help\n  -V, --version  Print version\n"
+
+/// Parses a `-n` value. A leading minus is accepted and means 0 (all).
+fn parse_top(s: str) -> Result<u64, str> {
+    let neg = s.starts_with("-")
+    let body = if neg {
+        try { s.strip_prefix("-")? } catch { NotFound => s }
+    } else {
+        s
+    }
+    let parsed: Option<u64> = try {
+        Option.Some(std.num.parse_u64(body)?)
+    } catch {
+        std.Malformed => Option.None,
+        std.Overflow => Option.None,
+    }
+    match parsed {
+        Option.Some { value } => {
+            if neg {
+                Result.Ok { value: 0 }
+            } else {
+                Result.Ok { value: value }
+            }
+        }
+        Option.None => Result.Err { error: std.text.concat("invalid value '", std.text.concat(s, "' for '-n <TOP>'")) },
+    }
+}
+
+fn parse_args(args: Vec<str>) -> Parsed {
+    let top: u64 = 50
+    let needle: str = ""
+    let json = false
+    let i: u64 = 0
+    let n = args.len()
+    loop {
+        if i >= n {
+            break
+        }
+        let a = args[i].clone()
+        if a == "--json" {
+            json = true
+        } else if a == "--version" || a == "-V" {
+            return Parsed.Version
+        } else if a == "-h" || a == "--help" {
+            return Parsed.Help
+        } else if a == "-n" || a == "-p" {
+            if i + 1 >= n {
+                return Parsed.Fail { msg: std.text.concat("option '", std.text.concat(a, "' requires a value")) }
+            }
+            i = i + 1
+            if a == "-p" {
+                needle = args[i].clone()
+            } else {
+                match parse_top(args[i].clone()) {
+                    Result.Ok { value } => {
+                        top = value
+                    }
+                    Result.Err { error } => {
+                        return Parsed.Fail { msg: error }
+                    }
+                }
+            }
+        } else {
+            return Parsed.Fail { msg: std.text.concat("unexpected argument '", std.text.concat(a, "'")) }
+        }
+        i = i + 1
+    }
+    Parsed.Run { top: top, needle: needle, json: json }
+}
+
+/// Writes `text` to stdout. A closed pipe is not an error.
+fn emit(text: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        let _open = std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str(text))?
+        0
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("psmem_blood: cannot write to stdout")
+            1
+        }
+    }
+}
+
+/// True when the process runs as root, which can read every process.
+fn is_root() -> bool {
+    match std.os.current_euid() {
+        Option.Some { value } => value == 0,
+        Option.None => false,
+    }
+}
+
+fn run(top: u64, needle: str, json: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Tty, std.sys.Env } {
+    let scanned = scan("/proc")
+    let rep = match scanned {
+        Result.Ok { value } => value,
+        Result.Err { error } => {
+            std.sys.Stdio.eprintln(std.text.concat("psmem_blood: ", error))
+            return 1
+        }
+    }
+    let shown: Report = if needle.len() == 0 {
+        rep
+    } else {
+        filter(move rep, needle)
+    }
+
+    let width: u64 = FALLBACK_WIDTH
+    let pretty = false
+    match stdout_cols() {
+        Option.Some { value } => {
+            pretty = !no_color()
+            if value != 0 {
+                width = value
+            }
+        }
+        Option.None => {}
+    }
+
+    let text = if json {
+        json_report(shown, top)
+    } else {
+        render(shown, top, width, pretty)
+    }
+    let code = emit(text)
+    if shown.skipped > 0 && !is_root() {
+        std.sys.Stdio.eprintln(std.text.concat("note: skipped ", std.text.concat(std.text.show(shown.skipped),
+            " process(es) that vanished or were unreadable; run as root for full results")))
+    }
+    code
+}
+
+fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Tty, std.sys.Env } {
+    match parse_args(args) {
+        Parsed.Run { top, needle, json } => run(top, needle, json),
+        Parsed.Version => emit(std.text.concat("psmem_blood ", std.text.concat(VERSION, "\n"))),
+        Parsed.Help => emit(HELP),
+        Parsed.Fail { msg } => {
+            std.sys.Stdio.eprintln(std.text.concat("psmem_blood: ", std.text.concat(msg,
+                "\nTry 'psmem_blood --help' for usage.")))
+            1
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    let code: u8 = 1
+    provide { std.sys.Host } {
+        code = run_cli(std.os.args())
+    }
+    code
+}

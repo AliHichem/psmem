@@ -1,0 +1,51 @@
+namespace psmem_blood
+
+/// Value of the first `Key:` line in a /proc text, as its first
+/// whitespace-separated field (the kB count for smaps and meminfo).
+/// Missing: no such line. Malformed: the field is not an unsigned integer.
+@derive(Copy)
+pub enum KbField {
+    Value(u64),
+    Missing,
+    Bad,
+}
+
+pub fn kb_field(text: str, key: str) -> KbField {
+    for line in text.lines() {
+        let fields = line.split_whitespace()
+        if fields.len() > 0 && fields[0] == key {
+            if fields.len() < 2 {
+                return KbField.Bad
+            }
+            let parsed: Option<u64> = try {
+                Option.Some(std.num.parse_u64(fields[1])?)
+            } catch {
+                std.Malformed => Option.None,
+                std.Overflow => Option.None,
+            }
+            return match parsed {
+                Option.Some { value } => KbField.Value(value),
+                Option.None => KbField.Bad,
+            }
+        }
+    }
+    KbField.Missing
+}
+
+/// Program name from the text of /proc/<pid>/comm: only the trailing
+/// newline is removed.
+pub fn comm_name(text: str) -> str {
+    try { text.strip_suffix("\n")? } catch { NotFound => text }
+}
+
+/// Binary units as the Rust reference prints them: `512 KiB`, `1.5 MiB`,
+/// `1.50 GiB`.
+pub fn format_kb(kb: u64) -> str {
+    if kb < 1024 {
+        std.text.concat(std.text.show(kb), " KiB")
+    } else if kb < 1024 * 1024 {
+        std.text.concat(std.text.fmt_f64_fixed_ties_even(kb.to_f64() / 1024.0, 1), " MiB")
+    } else {
+        std.text.concat(std.text.fmt_f64_fixed_ties_even(kb.to_f64() / (1024.0 * 1024.0), 2), " GiB")
+    }
+}

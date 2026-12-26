@@ -1,0 +1,44 @@
+namespace psmem_blood
+
+fn render_sample(pretty: bool) -> str {
+    let progs: Vec<Program> = Vec.new()
+    progs.push(Program { name: "omp", procs: 2, pss_kb: 1024 })
+    progs.push(Program { name: "tuios", procs: 1, pss_kb: 512 })
+    progs.push(Program { name: "small", procs: 1, pss_kb: 16 })
+    let rep = Report { programs: progs, used_kb: 1552, total_kb: 4096, skipped: 0 }
+    render(rep, 0, 80, pretty)
+}
+
+test "plain title counts programs and sizes" {
+    let out = render_sample(false)
+    let lines = std.text.lines(out)
+    assert lines[0] == "3 programs · 1.5 MiB used · 4.0 MiB total"
+}
+
+test "plain rows are exactly the terminal width and smallest first" {
+    let out = render_sample(false)
+    let lines = std.text.lines(out)
+    let small_row = lines[2].clone()
+    let omp_row = lines[4].clone()
+    assert std.text.char_count(small_row) == 80
+    assert std.text.char_count(omp_row) == 80
+    assert std.text.starts_with(lines[2].clone(), " small")
+    assert std.text.starts_with(lines[4].clone(), " omp")
+}
+
+test "pretty mode colours the percent by level" {
+    let out = render_sample(true)
+    assert std.text.contains(out, "\x1b[38;5;2m")
+    assert std.text.contains(out, "\x1b[38;5;1m")
+}
+
+test "truncate keeps width chars and ends in an ellipsis" {
+    assert truncate("abcdefghij", 5) == "abcd…"
+    assert truncate("abc", 5) == "abc"
+}
+
+test "bar fills proportionally and shows any nonzero use" {
+    assert bar(0, 100, 10, Level.Good, false) == "          "
+    assert bar(100, 100, 10, Level.Good, false) == "##########"
+    assert bar(1, 1000, 10, Level.Good, false) == "#         "
+}

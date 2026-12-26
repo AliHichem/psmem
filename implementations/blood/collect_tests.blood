@@ -1,0 +1,49 @@
+namespace psmem_blood
+
+fn sample_report() -> Report {
+    let progs: Vec<Program> = Vec.new()
+    progs.push(Program { name: "omp", procs: 3, pss_kb: 1000 })
+    progs.push(Program { name: "tuios", procs: 1, pss_kb: 200 })
+    Report { programs: progs, used_kb: 1200, total_kb: 4000, skipped: 2 }
+}
+
+test "same-name samples fold into one program" {
+    let progs: Vec<Program> = Vec.new()
+    let progs = add_sample(move progs, "omp", 100)
+    let progs = add_sample(move progs, "omp", 50)
+    assert progs.len() == 1
+    assert progs[0].procs == 2
+    assert progs[0].pss_kb == 150
+}
+
+test "filter matches case-insensitively and recomputes used only" {
+    let f = filter(move sample_report(), "OMP")
+    assert f.programs.len() == 1
+    assert f.used_kb == 1000
+    assert f.total_kb == 4000
+    assert f.skipped == 2
+}
+
+test "an empty filter keeps every program" {
+    let f = filter(move sample_report(), "")
+    assert f.programs.len() == 2
+    assert f.used_kb == 1200
+}
+
+test "shown_count: zero means all, and top is capped at the total" {
+    assert shown_count(5, 0) == 5
+    assert shown_count(5, 3) == 3
+    assert shown_count(5, 9) == 5
+}
+
+test "share is a percentage of used, and zero when nothing is used" {
+    assert share(50, 200) == 25.0
+    assert share(1, 0) == 0.0
+}
+
+test "only all-digit entries are processes" {
+    assert is_pid("123")
+    assert !is_pid("self")
+    assert !is_pid("1a")
+    assert !is_pid("")
+}

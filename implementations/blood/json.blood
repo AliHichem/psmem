@@ -1,0 +1,117 @@
+namespace psmem_blood
+
+/// Expands a Blood float exponent form such as `1.5e-5` into the decimal
+/// form `0.000015`. Only used for values in [1e-6, 1e-4), where `show`
+/// switches to exponent notation but Rust prints decimals.
+fn expand_exp(s: str) -> str {
+    let digits = std.bytes.Bytes.new()
+    let expo: u64 = 0
+    let after_e = false
+    for c in std.bytes.of_str(s) {
+        if c == 101u8 {
+            after_e = true
+        } else if after_e {
+            if c != 45u8 {
+                expo = expo * 10 + std.u8.to_u64(c - 48u8)
+            }
+        } else if c != 46u8 {
+            digits.push_byte(c)
+        }
+    }
+    let zeros = std.text.repeat("0", expo - 1)
+    std.text.concat("0.", std.text.concat(zeros, std.text.from_utf8_lossy(digits.view_of())))
+}
+
+/// A share formatted like Go's encoding/json: shortest decimal, no trailing
+/// ".0" for integral values, exponent form below 1e-6.
+fn share_text(v: f64) -> str {
+    if v == 0.0 {
+        return "0"
+    }
+    if v == std.f64.floor(v) {
+        return std.text.show(v.to_u64())
+    }
+    let s = std.text.show(v)
+    if v >= 1e-6 && std.text.contains(s, "e") {
+        return expand_exp(s)
+    }
+    s
+}
+
+/// A JSON string literal, escaped the way serde_json escapes it: quote,
+/// backslash and control characters; other bytes pass through.
+fn json_string(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(34u8)
+    for c in std.bytes.of_str(s) {
+        if c == 34u8 {
+            out.push_str("\\\"")
+        } else if c == 92u8 {
+            out.push_str("\\\\")
+        } else if c == 10u8 {
+            out.push_str("\\n")
+        } else if c == 13u8 {
+            out.push_str("\\r")
+        } else if c == 9u8 {
+            out.push_str("\\t")
+        } else if c == 8u8 {
+            out.push_str("\\b")
+        } else if c == 12u8 {
+            out.push_str("\\f")
+        } else if c < 32u8 {
+            out.push_str("\\u00")
+            out.push_byte(48u8 + c / 16u8)
+            let lo = c % 16u8
+            if lo < 10u8 {
+                out.push_byte(48u8 + lo)
+            } else {
+                out.push_byte(87u8 + lo)
+            }
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out.push_byte(34u8)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Pretty JSON report with the same schema as the Rust tool. `programs` is
+/// limited to `top` (0 = all); `program_count` counts every program.
+pub fn json_report(rep: Report, top: u64) -> str {
+    let total = rep.programs.len()
+    let shown = shown_count(total, top)
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\n  \"total_kb\": ")
+    out.push_u64(rep.total_kb)
+    out.push_str(",\n  \"used_kb\": ")
+    out.push_u64(rep.used_kb)
+    out.push_str(",\n  \"program_count\": ")
+    out.push_u64(total)
+    out.push_str(",\n  \"skipped\": ")
+    out.push_u64(rep.skipped)
+    out.push_str(",\n  \"programs\": ")
+    if shown == 0 {
+        out.push_str("[]")
+    } else {
+        out.push_str("[\n")
+        for k: u64 in 0..shown {
+            let p = rep.programs[k]
+            out.push_str("    {\n      \"name\": ")
+            out.push_str(json_string(p.name))
+            out.push_str(",\n      \"procs\": ")
+            out.push_u64(p.procs)
+            out.push_str(",\n      \"pss_kb\": ")
+            out.push_u64(p.pss_kb)
+            out.push_str(",\n      \"share_percent\": ")
+            out.push_str(share_text(share(p.pss_kb, rep.used_kb)))
+            out.push_str("\n    }")
+            if k + 1 < shown {
+                out.push_str(",")
+            }
+            out.push_str("\n")
+        }
+        out.push_str("  ]")
+    }
+    out.push_str("\n}\n")
+    std.text.from_utf8_lossy(out.view_of())
+}

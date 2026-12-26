@@ -1,0 +1,242 @@
+namespace psmem_blood
+
+const NAME_CAP: u64 = 32
+const BAR_MIN: u64 = 10
+const BAR_MAX: u64 = 60
+const PCT_WIDTH: u64 = 6
+
+/// Share band: green below 10%, yellow up to 25%, red above.
+@derive(Copy)
+enum Level {
+    Good,
+    Warn,
+    Bad,
+}
+
+fn level_of(pct: f64) -> Level {
+    if pct < 10.0 {
+        Level.Good
+    } else if pct <= 25.0 {
+        Level.Warn
+    } else {
+        Level.Bad
+    }
+}
+
+/// Foreground for the bar fill.
+fn bar_color(lvl: Level) -> str {
+    match lvl {
+        Level.Good => "\x1b[32m",
+        Level.Warn => "\x1b[33m",
+        Level.Bad => "\x1b[31m",
+    }
+}
+
+/// 256-color foreground for the percent cell.
+fn pct_color(lvl: Level) -> str {
+    match lvl {
+        Level.Good => "\x1b[38;5;2m",
+        Level.Warn => "\x1b[38;5;3m",
+        Level.Bad => "\x1b[38;5;1m",
+    }
+}
+
+/// Pads `s` with spaces to `w` chars; on the left when `right` is set.
+fn pad(s: str, w: u64, right: bool) -> str {
+    let n = std.text.char_count(s)
+    if n >= w {
+        return s.clone()
+    }
+    let fill = std.text.repeat(" ", w - n)
+    if right {
+        std.text.concat(fill, s)
+    } else {
+        std.text.concat(s, fill)
+    }
+}
+
+/// Shortens `s` to `w` chars, ending in an ellipsis when it is cut.
+fn truncate(s: str, w: u64) -> str {
+    if std.text.char_count(s) <= w {
+        return s.clone()
+    }
+    let keep = w - 1
+    let out: str = ""
+    let i: u64 = 0
+    for c in std.text.chars(s) {
+        if i < keep {
+            std.text.push_char(mut out, c)
+        }
+        i = i + 1
+    }
+    std.text.push(mut out, "…")
+    out
+}
+
+/// A data cell: one space each side of `content`, padded to `w`.
+fn cell(content: str, w: u64, right: bool) -> str {
+    std.text.concat(" ", std.text.concat(pad(content, w, right), " "))
+}
+
+/// A header cell: bold dark grey in pretty mode.
+priv fn head_cell(text: str, w: u64, right: bool, pretty: bool) -> str {
+    let body = cell(text, w, right)
+    if pretty {
+        std.text.concat("\x1b[38;5;8m\x1b[1m", std.text.concat(body, "\x1b[0m"))
+    } else {
+        body
+    }
+}
+
+/// Joins five segments with separator `m`, framed by `l` and `r`.
+priv fn join5(l: str, m: str, r: str, a: str, b: str, c: str, d: str, e: str) -> str {
+    std.text.concat(l, std.text.concat(a, std.text.concat(m, std.text.concat(b,
+        std.text.concat(m, std.text.concat(c, std.text.concat(m, std.text.concat(d,
+        std.text.concat(m, std.text.concat(e, r))))))))))
+}
+
+/// A horizontal border: five runs of `fill`, each one cell wide plus padding.
+fn rule(l: str, m: str, r: str, w0: u64, w1: u64, w2: u64, w3: u64, w4: u64) -> str {
+    join5(l, m, r,
+        std.text.repeat("-", w0 + 2),
+        std.text.repeat("-", w1 + 2),
+        std.text.repeat("-", w2 + 2),
+        std.text.repeat("-", w3 + 2),
+        std.text.repeat("-", w4 + 2))
+}
+
+/// Bar of `width` cells, `filled` of them solid. Pretty bars colour the
+/// fill by level and draw the rest muted; plain bars use `#` and spaces.
+fn bar(pss: u64, max_pss: u64, width: u64, lvl: Level, pretty: bool) -> str {
+    let ratio = pss.to_f64() / max_pss.to_f64() * width.to_f64()
+    let filled: u64 = std.f64.round(ratio).to_u64()
+    if pss > 0 && filled == 0 {
+        filled = 1
+    }
+    if filled > width {
+        filled = width
+    }
+    let empty = width - filled
+    if pretty {
+        std.text.concat(bar_color(lvl), std.text.concat(
+            std.text.repeat("█", filled),
+            std.text.concat("\x1b[39m\x1b[90m", std.text.concat(
+                std.text.repeat("░", empty), "\x1b[39m"))))
+    } else {
+        std.text.concat(std.text.repeat("#", filled), std.text.repeat(" ", empty))
+    }
+}
+
+fn title_text(n: u64, used_kb: u64, total_kb: u64) -> str {
+    let noun = if n == 1 { "program" } else { "programs" }
+    std.text.concat(std.text.show(n), std.text.concat(" ", std.text.concat(noun,
+        std.text.concat(" · ", std.text.concat(format_kb(used_kb), std.text.concat(" used · ",
+        std.text.concat(format_kb(total_kb), " total")))))))
+}
+
+/// Title box spanning `body_w` columns, drawn in pretty mode only.
+fn title_box(title: str, body_w: u64) -> str {
+    let edge = std.text.concat("+", std.text.concat(std.text.repeat("-", body_w - 2), "+\n"))
+    let body = std.text.concat("|\x1b[1m ", std.text.concat(pad(title, body_w - 4, false),
+        " \x1b[0m|\n"))
+    std.text.concat(edge, std.text.concat(body, edge))
+}
+
+/// Renders the report as a table, every line ending in a newline. `top == 0`
+/// shows all programs. Pretty mode frames the table and colours it; plain
+/// mode is column-aligned text for pipes and NO_COLOR.
+pub fn render(rep: Report, top: u64, width: u64, pretty: bool) -> str {
+    let total = rep.programs.len()
+    let n = shown_count(total, top)
+    let name_w: u64 = 7
+    let procs_w: u64 = 5
+    let mem_w: u64 = 6
+    let max_pss: u64 = 1
+    for i: u64 in 0..n {
+        let name_len = std.text.char_count(rep.programs[i].name)
+        let cap = if name_len < NAME_CAP { name_len } else { NAME_CAP }
+        if cap > name_w {
+            name_w = cap
+        }
+        let procs_len = std.text.char_count(std.text.show(rep.programs[i].procs))
+        if procs_len > procs_w {
+            procs_w = procs_len
+        }
+        let mem_len = std.text.char_count(format_kb(rep.programs[i].pss_kb))
+        if mem_len > mem_w {
+            mem_w = mem_len
+        }
+        if rep.programs[i].pss_kb > max_pss {
+            max_pss = rep.programs[i].pss_kb
+        }
+    }
+    let fixed = name_w + procs_w + mem_w + PCT_WIDTH + 10
+    if pretty {
+        fixed = fixed + 6
+    }
+    let spare = if width > fixed { width - fixed } else { 0 }
+    let bar_w = if spare < BAR_MIN {
+        BAR_MIN
+    } else if spare > BAR_MAX {
+        BAR_MAX
+    } else {
+        spare
+    }
+    let body_w = name_w + procs_w + mem_w + bar_w + PCT_WIDTH + 16
+
+    let vbar = if pretty { "|" } else { "" }
+    let out: str = ""
+    let title = title_text(total, rep.used_kb, rep.total_kb)
+    if pretty {
+        std.text.push(mut out, title_box(title, body_w))
+    } else {
+        std.text.push(mut out, std.text.concat(title, "\n"))
+    }
+
+    if pretty {
+        std.text.push(mut out, rule("+", "+", "+", name_w, procs_w, mem_w, bar_w, PCT_WIDTH))
+        std.text.push(mut out, "\n")
+    }
+    let head = join5(vbar, vbar, vbar,
+        head_cell("PROGRAM", name_w, false, pretty),
+        head_cell("PROCS", procs_w, true, pretty),
+        head_cell("MEMORY", mem_w, true, pretty),
+        head_cell("SHARE", bar_w, false, pretty),
+        head_cell("USE%", PCT_WIDTH, true, pretty))
+    std.text.push(mut out, std.text.concat(head, "\n"))
+    if pretty {
+        std.text.push(mut out, rule("+", "+", "+", name_w, procs_w, mem_w, bar_w, PCT_WIDTH))
+        std.text.push(mut out, "\n")
+    }
+
+    // The scan sorts largest first; the table lists the shown rows smallest first.
+    for k: u64 in 0..n {
+        let i = n - 1 - k
+        let p_pss = rep.programs[i].pss_kb
+        let pct = share(p_pss, rep.used_kb)
+        let lvl = level_of(pct)
+        let pct_text = pad(std.text.concat(std.text.fmt_f64_fixed_ties_even(pct, 1), "%"), PCT_WIDTH, true)
+        let pct_cell = if pretty {
+            std.text.concat(pct_color(lvl), std.text.concat(cell(pct_text, PCT_WIDTH, true), "\x1b[39m"))
+        } else {
+            cell(pct_text, PCT_WIDTH, true)
+        }
+        let bar_cell = if pretty {
+            std.text.concat(" ", std.text.concat(bar(p_pss, max_pss, bar_w, lvl, true), "\x1b[0m "))
+        } else {
+            cell(bar(p_pss, max_pss, bar_w, lvl, false), bar_w, false)
+        }
+        let line = join5(vbar, vbar, vbar,
+            cell(truncate(rep.programs[i].name, name_w), name_w, false),
+            cell(std.text.show(rep.programs[i].procs), procs_w, true),
+            cell(format_kb(p_pss), mem_w, true),
+            bar_cell,
+            pct_cell)
+        std.text.push(mut out, std.text.concat(line, "\n"))
+    }
+    if pretty {
+        std.text.push(mut out, rule("+", "+", "+", name_w, procs_w, mem_w, bar_w, PCT_WIDTH))
+        std.text.push(mut out, "\n")
+    }
+    out
+}
