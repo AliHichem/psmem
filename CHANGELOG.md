@@ -6,6 +6,17 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- Zig implementation `psmem_zig` 0.1.0 in `implementations/zig`, with its own
+  `AGENTS.md`, `justfile`, and `.gitignore`.
+- Blood implementation `psmem_blood` 0.1.0 in `implementations/blood`
+  (pre-alpha toolchain), with its own `AGENTS.md`, `justfile`, and `.gitignore`.
+- Root `justfile` with `just run [impl]`, which runs the named implementation
+  or prompts when no name is given. Each implementation has a `justfile` with a `run` recipe.
+
 ## [0.2.0] - 2026-12-26
 
 ### Changed

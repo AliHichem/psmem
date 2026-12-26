@@ -2,7 +2,7 @@
 # psmem launcher: runs the default psmem implementation (psmem_<impl>).
 set -eu
 
-PSMEM_VERSION=0.2.0
+PSMEM_VERSION=0.3.0
 
 die() {
 	printf 'psmem: %s\n' "$*" >&2
