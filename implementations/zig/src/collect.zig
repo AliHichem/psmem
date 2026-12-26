@@ -1,7 +1,10 @@
 //! Scans a proc filesystem and aggregates PSS per program name.
 //!
-//! Serial, unlike the Rust implementation's thread pool: one pass over a few
-//! hundred processes is far below the cost of the file reads themselves.
+//! One thread per CPU pulls pids from a shared counter and merges per-thread
+//! totals. A counter (not static chunks) matters: `smaps_rollup` cost varies
+//! hugely per process (browsers have thousands of VMAs), and readdir order
+//! puts the expensive processes in one chunk's tail. The kernel-side walk in
+//! each `smaps_rollup` read dominates; serial was ~4x the parallel wall time.
 
 const std = @import("std");
 const Io = std.Io;
@@ -70,25 +73,97 @@ pub fn scan(io: Io, arena: Allocator, proc_root: []const u8) !Report {
     return scanDir(io, arena, root);
 }
 
+/// Per-thread scan state. `job_arena` is private to one thread (arenas are
+/// not thread-safe); counted names are copied into the caller's arena at
+/// merge, then the worker arena is freed.
+const Job = struct {
+    io: Io,
+    root: Io.Dir,
+    pids: []const []const u8,
+    next: *std.atomic.Value(usize),
+    job_arena: Allocator,
+    by_name: std.StringHashMapUnmanaged(Program) = .empty,
+    skipped: usize = 0,
+    err: ?anyerror = null,
+
+    fn run(job: *Job) void {
+        while (true) {
+            const i = job.next.fetchAdd(1, .monotonic);
+            if (i >= job.pids.len) return;
+            const proc_read = readProcess(job.io, job.root, job.job_arena, job.pids[i]) catch |e| {
+                job.err = e;
+                return;
+            };
+            switch (proc_read) {
+                .counted => |c| {
+                    const gop = job.by_name.getOrPut(job.job_arena, c.name) catch |e| {
+                        job.err = e;
+                        return;
+                    };
+                    if (!gop.found_existing) gop.value_ptr.* = .{ .name = c.name, .procs = 0, .pss_kb = 0 };
+                    gop.value_ptr.procs += 1;
+                    gop.value_ptr.pss_kb += c.pss_kb;
+                },
+                .no_address_space => {},
+                .unreadable => job.skipped += 1,
+            }
+        }
+    }
+};
+
 fn scanDir(io: Io, arena: Allocator, root: Io.Dir) !Report {
     const meminfo = try readFile(io, root, arena, "meminfo", 1 << 20);
     const total_kb = try parse.memTotal(meminfo);
 
-    var by_name: std.StringHashMapUnmanaged(Program) = .empty;
-    var skipped: usize = 0;
+    var pid_list: std.ArrayList([]const u8) = .empty;
     var it = root.iterate();
     while (try it.next(io)) |entry| {
         if (!isPid(entry.name)) continue;
-        switch (try readProcess(io, root, arena, entry.name)) {
-            .counted => |c| {
-                const gop = try by_name.getOrPut(arena, c.name);
-                if (!gop.found_existing) gop.value_ptr.* = .{ .name = c.name, .procs = 0, .pss_kb = 0 };
-                gop.value_ptr.procs += 1;
-                gop.value_ptr.pss_kb += c.pss_kb;
-            },
-            .no_address_space => {},
-            .unreadable => skipped += 1,
+        try pid_list.append(arena, try arena.dupe(u8, entry.name));
+    }
+    const pids = pid_list.items;
+
+    var by_name: std.StringHashMapUnmanaged(Program) = .empty;
+    var skipped: usize = 0;
+
+    const cpu_count = std.Thread.getCpuCount() catch 1;
+    const workers = @min(@max(cpu_count, 1), @max(pids.len, 1));
+    if (workers == 1) {
+        var next = std.atomic.Value(usize).init(0);
+        var job = Job{ .io = io, .root = root, .pids = pids, .next = &next, .job_arena = arena };
+        job.run();
+        if (job.err) |e| return e;
+        by_name = job.by_name;
+        skipped = job.skipped;
+    } else {
+        var next = std.atomic.Value(usize).init(0);
+        const jobs = try arena.alloc(Job, workers);
+        const arenas = try arena.alloc(std.heap.ArenaAllocator, workers);
+        const threads = try arena.alloc(std.Thread, workers);
+        for (0..workers) |w| {
+            arenas[w] = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            jobs[w] = .{ .io = io, .root = root, .pids = pids, .next = &next, .job_arena = arenas[w].allocator() };
+            threads[w] = try std.Thread.spawn(.{}, Job.run, .{&jobs[w]});
         }
+        for (threads) |t| t.join();
+        var first_err: ?anyerror = null;
+        for (0..workers) |w| {
+            defer arenas[w].deinit();
+            if (jobs[w].err) |e| {
+                if (first_err == null) first_err = e;
+                continue;
+            }
+            skipped += jobs[w].skipped;
+            var values = jobs[w].by_name.valueIterator();
+            while (values.next()) |p| {
+                const name = try arena.dupe(u8, p.name);
+                const gop = try by_name.getOrPut(arena, name);
+                if (!gop.found_existing) gop.value_ptr.* = .{ .name = name, .procs = 0, .pss_kb = 0 };
+                gop.value_ptr.procs += p.procs;
+                gop.value_ptr.pss_kb += p.pss_kb;
+            }
+        }
+        if (first_err) |e| return e;
     }
 
     const programs = try arena.alloc(Program, by_name.count());

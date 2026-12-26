@@ -10,7 +10,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 - Modules (`src/`):
   - `main.zig`: args, output selection, wiring.
   - `parse.zig`: pure `/proc` parsers (tested).
-  - `collect.zig`: scan and per-program aggregation, serial (tested).
+  - `collect.zig`: scan and per-program aggregation; one thread per CPU pulls pids from a shared counter (per-thread arenas, merged) (tested).
   - `json.zig`: shared JSON schema (tested).
   - `render.zig`: table, bars, units, plain and pretty modes (tested).
   - `term.zig`: TTY check, width via `TIOCGWINSZ`.
@@ -21,7 +21,6 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 ## Deviations from Rust
 
 - Skipped-process note: stderr, per the shared contract. Rust writes stdout.
-- Serial scan; Rust uses a thread pool. Output does not depend on it.
 - Vanished process (between listing and reading) = no address space, not skipped.
 - `-p` is ASCII case-insensitive; Rust uses Unicode lowercasing.
 - Pretty mode approximates comfy-table and owo-colors. Plain mode is the byte-exact target.

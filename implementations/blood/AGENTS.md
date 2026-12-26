@@ -17,6 +17,10 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 - Tests: `*_tests.blood`; they read no live `/proc` data.
 - No FFI.
 
+## Deviations from Rust
+
+- Serial scan: Blood stdlib (toolchain 0.0.23) has no threads, and no impl may spawn processes. Parallel impls are ~4x faster on process-heavy hosts; output does not depend on it.
+
 ## Checks
 
 From `implementations/blood`:

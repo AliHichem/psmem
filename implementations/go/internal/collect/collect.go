@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/hikemu/psmem/implementations/go/internal/parse"
@@ -81,19 +82,28 @@ type partial struct {
 	skipped int
 }
 
-// scanParallel splits dirs into contiguous chunks, one per worker, and merges the results.
+// scanParallel pulls dirs from a shared counter, one per worker, and merges
+// the results. A counter (not static chunks) matters: smaps_rollup cost varies
+// hugely per process (browsers have thousands of VMAs), and build order puts
+// the expensive processes in one chunk's tail.
 func scanParallel(dirs []string, workers int) partial {
 	workers = max(1, min(workers, len(dirs)))
-	chunk := (len(dirs) + workers - 1) / workers
 	parts := make([]partial, workers)
+	var next atomic.Int64
 	var wg sync.WaitGroup
 	for w := range workers {
-		lo := min(w*chunk, len(dirs))
-		hi := min(lo+chunk, len(dirs))
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			parts[w] = scanSlice(dirs[lo:hi])
+			part := partial{byName: make(map[string]*Program)}
+			for {
+				i := next.Add(1) - 1
+				if i >= int64(len(dirs)) {
+					break
+				}
+				addProcess(&part, dirs[i])
+			}
+			parts[w] = part
 		}()
 	}
 	wg.Wait()
@@ -117,25 +127,29 @@ func scanParallel(dirs []string, workers int) partial {
 func scanSlice(dirs []string) partial {
 	part := partial{byName: make(map[string]*Program)}
 	for _, dir := range dirs {
-		name, pss, err := readProcess(dir)
-		if errors.Is(err, parse.ErrFieldMissing) || errors.Is(err, syscall.ESRCH) {
-			// Kernel threads have no address space (ESRCH, or no Pss line); a
-			// process that exited mid-scan is gone. Neither has memory to count.
-			continue
-		}
-		if err != nil {
-			part.skipped++
-			continue
-		}
-		p := part.byName[name]
-		if p == nil {
-			p = &Program{Name: name}
-			part.byName[name] = p
-		}
-		p.Procs++
-		p.PSSKB += pss
+		addProcess(&part, dir)
 	}
 	return part
+}
+
+func addProcess(part *partial, dir string) {
+	name, pss, err := readProcess(dir)
+	if errors.Is(err, parse.ErrFieldMissing) || errors.Is(err, syscall.ESRCH) {
+		// Kernel threads have no address space (ESRCH, or no Pss line); a
+		// process that exited mid-scan is gone. Neither has memory to count.
+		return
+	}
+	if err != nil {
+		part.skipped++
+		return
+	}
+	p := part.byName[name]
+	if p == nil {
+		p = &Program{Name: name}
+		part.byName[name] = p
+	}
+	p.Procs++
+	p.PSSKB += pss
 }
 
 // readProcess returns the comm name and PSS (kB) for one /proc/<pid> directory.

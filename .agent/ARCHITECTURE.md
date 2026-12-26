@@ -60,7 +60,7 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 | go | `go` | 1.27.5 (`go.mod`) | `go build -C "$repo/implementations/go" -trimpath -o "$bindir/psmem_go" .` |
 | rust | `cargo` | 1.85, edition 2024 | `cargo build --release --locked --manifest-path …/rust/Cargo.toml`, then `install -m 755` of `target/release/psmem_rust` |
 | zig | `zig` | 0.17.1 (`build.zig.zon`) | `zig build -Doptimize=ReleaseSafe --prefix "$PREFIX"` |
-| nim | `nim` | 2.0 (developed on 2.4.4) | `nim c -d:release --hints:off --nimcache:build/nimcache --out:"$bindir/psmem_nim" src/main.nim` |
+| nim | `nim` | 2.0 (developed on 2.4.4) | `nim c -d:release --threads:on --hints:off --nimcache:build/nimcache --out:"$bindir/psmem_nim" src/main.nim` |
 | blood | `blood` | toolchain 0.0.23 (pre-alpha) | `blood build -o "$bindir/psmem_blood"` |
 
 Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, add to the impl menu (`choose "Implementation" go rust zig nim blood all`), update the root table and README. The launcher needs no change.

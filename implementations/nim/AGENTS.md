@@ -21,7 +21,6 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 ## Deviations from Rust
 
 - Skipped-process note: stderr, only when not root. Rust writes stdout.
-- Serial scan; Rust uses a thread pool. Output does not depend on it.
 - ENOENT (vanished between listing and reading) = no address space, not skipped.
 - `-p` is ASCII case-insensitive; Rust uses Unicode lowercasing.
 - Pretty mode adds ANSI colour to bar and percent; no comfy-table borders.
@@ -35,5 +34,5 @@ From `implementations/nim`:
 
 ```sh
 just test
-nim c -d:release --nimcache:build/nimcache --out:build/psmem_nim src/main.nim
+nim c -d:release --threads:on --nimcache:build/nimcache --out:build/psmem_nim src/main.nim
 ```

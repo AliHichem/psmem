@@ -478,7 +478,7 @@ build() {
 		(cd "$repo/implementations/zig" && zig build -Doptimize=ReleaseSafe --prefix "$PREFIX")
 		;;
 	nim)
-		nim c -d:release --hints:off --nimcache:"$repo/implementations/nim/build/nimcache" --out:"$bindir/psmem_nim" "$repo/implementations/nim/src/main.nim" >/dev/null
+		nim c -d:release --threads:on --hints:off --nimcache:"$repo/implementations/nim/build/nimcache" --out:"$bindir/psmem_nim" "$repo/implementations/nim/src/main.nim" >/dev/null
 		;;
 	blood)
 		(cd "$repo/implementations/blood" && blood build -o "$bindir/psmem_blood")

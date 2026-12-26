@@ -8,6 +8,7 @@ use std::fs;
 use std::io;
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::parse::{self, ParseError};
 
@@ -119,17 +120,29 @@ impl Partial {
     }
 }
 
-/// Splits `pids` into contiguous chunks, one per thread, and merges the results.
+/// Pulls `pids` from a shared counter, one per thread, and merges the results.
+/// A counter (not static chunks) matters: `smaps_rollup` cost varies hugely
+/// per process (browsers have thousands of VMAs), and readdir order puts the
+/// expensive processes in one chunk's tail.
 fn scan_parallel(pids: &[PathBuf], threads: usize) -> Partial {
     let threads = threads.clamp(1, pids.len().max(1));
     if threads == 1 {
         return scan_slice(pids);
     }
-    let chunk = pids.len().div_ceil(threads);
+    let next = AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        let handles: Vec<_> = pids
-            .chunks(chunk)
-            .map(|part| scope.spawn(move || scan_slice(part)))
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut part = Partial::default();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(dir) = pids.get(i) else { break };
+                        add_process(&mut part, dir);
+                    }
+                    part
+                })
+            })
             .collect();
         let mut total = Partial::default();
         for handle in handles {
@@ -145,22 +158,26 @@ fn scan_parallel(pids: &[PathBuf], threads: usize) -> Partial {
 fn scan_slice(pids: &[PathBuf]) -> Partial {
     let mut part = Partial::default();
     for dir in pids {
-        match read_process(dir) {
-            ProcRead::Counted { name, pss_kb } => {
-                let program = part.by_name.entry(name).or_insert_with_key(|name| Program {
-                    name: name.clone(),
-                    procs: 0,
-                    pss_kb: 0,
-                });
-                program.procs += 1;
-                program.pss_kb += pss_kb;
-            }
-            // Kernel threads and zombies have no address space, so no Pss line.
-            ProcRead::NoAddressSpace => {}
-            ProcRead::Unreadable => part.skipped += 1,
-        }
+        add_process(&mut part, dir);
     }
     part
+}
+
+fn add_process(part: &mut Partial, dir: &Path) {
+    match read_process(dir) {
+        ProcRead::Counted { name, pss_kb } => {
+            let program = part.by_name.entry(name).or_insert_with_key(|name| Program {
+                name: name.clone(),
+                procs: 0,
+                pss_kb: 0,
+            });
+            program.procs += 1;
+            program.pss_kb += pss_kb;
+        }
+        // Kernel threads and zombies have no address space, so no Pss line.
+        ProcRead::NoAddressSpace => {}
+        ProcRead::Unreadable => part.skipped += 1,
+    }
 }
 
 fn read_text(path: &Path) -> Result<String, ScanError> {

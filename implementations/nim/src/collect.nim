@@ -1,9 +1,11 @@
 ## Scans a proc filesystem and aggregates PSS per program name.
 ##
-## Serial, like the Zig implementation: one pass over a few hundred processes
-## costs less than the file reads themselves.
+## One thread per CPU pulls pids from a shared atomic counter and merges
+## per-thread totals. A counter (not static chunks) matters: `smaps_rollup`
+## cost varies hugely per process (browsers have thousands of VMAs). Requires
+## `--threads:on` at build time.
 
-import std/[algorithm, os, oserrors, posix, strutils, tables, unicode]
+import std/[algorithm, atomics, os, oserrors, posix, strutils, tables, unicode]
 import parse
 
 type
@@ -130,6 +132,47 @@ proc readProcess(root, pid: string, name: var string, pss: var uint64): ProcKind
   name = lossyUtf8(comm(commText))
   pkCounted
 
+type
+  Partial = object
+    programs: seq[Program]
+    skipped: int
+
+  Job = object
+    root: string
+    pids: seq[string] ## read-only while workers run
+    slot: int
+    next: ptr Atomic[int]
+    partials: ptr seq[Partial] ## worker w writes only partials[w]
+
+proc addTo(programs: var seq[Program], index: var Table[string, int],
+    name: string, pss: uint64, skipped: var int, kind: ProcKind) =
+  case kind
+  of pkCounted:
+    let i = index.getOrDefault(name, -1)
+    if i < 0:
+      index[name] = programs.len
+      programs.add Program(name: name, procs: 1, pssKb: pss)
+    else:
+      inc programs[i].procs
+      programs[i].pssKb += pss
+  of pkNoAddressSpace:
+    discard
+  of pkUnreadable:
+    inc skipped
+
+proc worker(job: ptr Job) {.thread, gcsafe.} =
+  var index = initTable[string, int]()
+  var part: Partial
+  while true:
+    let i = job.next[].fetchAdd(1)
+    if i >= job.pids.len:
+      break
+    var name: string
+    var pss: uint64
+    let kind = readProcess(job.root, job.pids[i], name, pss)
+    addTo(part.programs, index, name, pss, part.skipped, kind)
+  job.partials[job.slot] = part
+
 proc scan*(root: string): Report =
   ## Every numeric entry under `root` (normally /proc) is a process, and
   ## `meminfo` under it provides the total.
@@ -142,25 +185,43 @@ proc scan*(root: string): Report =
     raise newException(ValueError, "cannot parse MemTotal in " & meminfo)
   result.totalKb = mem.kb
 
-  var index = initTable[string, int]()
+  var pids: seq[string]
   for entry in walkDir(root, relative = true):
-    if not isPid(entry.path):
-      continue
-    var name: string
-    var pss: uint64
-    case readProcess(root, entry.path, name, pss)
-    of pkCounted:
-      let i = index.getOrDefault(name, -1)
-      if i < 0:
-        index[name] = result.programs.len
-        result.programs.add Program(name: name, procs: 1, pssKb: pss)
-      else:
-        inc result.programs[i].procs
-        result.programs[i].pssKb += pss
-    of pkNoAddressSpace:
-      discard
-    of pkUnreadable:
-      inc result.skipped
+    if isPid(entry.path):
+      pids.add entry.path
+
+  let cpus = int(sysconf(SC_NPROCESSORS_ONLN))
+  let workers = min(max(cpus, 1), max(pids.len, 1))
+  if workers == 1:
+    var index = initTable[string, int]()
+    for pid in pids:
+      var name: string
+      var pss: uint64
+      let kind = readProcess(root, pid, name, pss)
+      addTo(result.programs, index, name, pss, result.skipped, kind)
+  else:
+    var next: Atomic[int]
+    next.store(0)
+    var partials = newSeq[Partial](workers)
+    var jobs = newSeq[Job](workers)
+    var threads = newSeq[Thread[ptr Job]](workers)
+    for w in 0 ..< workers:
+      jobs[w] = Job(root: root, pids: pids, slot: w, next: addr next,
+        partials: addr partials)
+      createThread(threads[w], worker, addr jobs[w])
+    for t in threads:
+      joinThread(t)
+    var index = initTable[string, int]()
+    for part in partials:
+      result.skipped += part.skipped
+      for p in part.programs:
+        let i = index.getOrDefault(p.name, -1)
+        if i < 0:
+          index[p.name] = result.programs.len
+          result.programs.add p
+        else:
+          inc result.programs[i].procs
+          result.programs[i].pssKb += p.pssKb
 
   result.programs.sort(proc(a, b: Program): int =
     if a.pssKb != b.pssKb: cmp(b.pssKb, a.pssKb) else: cmp(a.name, b.name))

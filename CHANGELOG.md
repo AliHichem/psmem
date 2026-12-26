@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-26
+
+### Changed
+
+- Zig and Nim scans are now parallel (one thread per CPU, pids pulled from a shared counter, per-thread totals merged); Go and Rust replaced static contiguous chunks with the same dynamic counter. `smaps_rollup` reads dominate wall time and their cost varies hugely per process, so serial/static scans took ~4x longer on process-heavy hosts (895 ms vs ~230 ms in one hyperfine run). Blood remains serial: its stdlib has no threads. Nim builds now pass `--threads:on` (installer and justfile).
+
 ## [0.4.1] - 2026-12-26
 
 ### Added
