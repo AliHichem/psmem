@@ -4,46 +4,67 @@
 
 ```
 psmem                       launcher (sh)
-install.sh                  installer (sh): preflight, build, install, uninstall, default
-justfile                    root task runner: `just run [impl]`
+install.sh                  installer (sh)
+justfile                    `just run [impl]`
 AGENTS.md                   repo rules (CLAUDE.md → AGENTS.md)
-.agent/ROUTING.md           task → file routing
-.agent/ARCHITECTURE.md      this file
-README.md                   user docs
-CHANGELOG.md                Keep a Changelog
+.agent/                     ROUTING.md, ARCHITECTURE.md
+README.md, CHANGELOG.md     user docs; Keep a Changelog
 docs/screenshot.png         README screenshot
-implementations/<impl>/     one tool per directory; each has AGENTS.md, justfile, .gitignore
+implementations/<impl>/     AGENTS.md, justfile, .gitignore, sources and tests
 ```
 
-## Data flow (all implementations)
+## Data flow (all impls)
 
 ```
 /proc/<pid>/comm            ┐
 /proc/<pid>/smaps_rollup    ├─ scan (per pid, read to EOF)
-/proc/meminfo               ┘        │
-                                     ▼   (Nim caps reads at 64 KiB per pid file, 1 MiB meminfo; see its AGENTS.md)
-                    per-program aggregation (name → procs, PSS sum, skipped count)
-                                     │
-                          filter (-p) → top N (-n; ≤0 = all) → share %
-                                     │
-                          ┌──────────┴──────────┐
-                     table (render)          JSON (json)
+/proc/meminfo               ┘
+        │
+per-program aggregation (name → procs, PSS sum, skipped count)
+        │
+filter (-p) → top N (-n; ≤0 = all) → share %
+        │
+  table (render)  |  JSON (json)
 ```
 
-Parsers are pure and tested; I/O sits at the scan edge and at the terminal check.
+Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim caps reads at 64 KiB per pid file and 1 MiB for meminfo; over cap = unreadable.
 
-## Launcher and installer
+## Launcher `psmem`
 
-- Launcher: reads `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl`, execs `psmem_<name>` next to itself. Implementations are found by glob, not by a list.
-- Installer: `IMPLS` list → `preflight` → `build` per impl → install launcher → `pick_default` writes config. Uninstall reverses this and removes the config when no impl remains.
-- Both are plain POSIX `sh`. Install prefix defaults to `$HOME/.local`; no sudo.
+- `PSMEM_VERSION=0.2.0` literal in the script. No VERSION file: the installed copy cannot read repo files.
+- Finds its dir with `readlink -f "$0"`, execs `$self_dir/psmem_<name>`. Impls found by globbing `psmem_*`; no hardcoded list.
+- Default in `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl` (one line). Missing or invalid config, or absent binary: dies, no fallback.
+- Name validation `[a-z0-9]+` (rejects `../x`).
+- First-argument commands only:
+  - `impl`: prints `default:` and `installed:`.
+  - `impl NAME`: validates, checks the binary exists, writes config.
+  - `--version`: `psmem 0.2.0`, then `implementation: <name> (<impl --version>)`.
+  - `-h` / `--help`: version block, impl `--help` (stderr merged), launcher usage.
+- Anything else: `exec` the default impl with the same args.
+- `sudo` changes `HOME`, so config is not found. Use `sudo ~/.local/bin/psmem_go`-style calls.
+
+## Installer `install.sh`
+
+- Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|all ...]`. Selections normalized to `IMPLS` order, deduplicated. `IMPLS="go rust zig nim blood"` is hardcoded.
+- No args: prompts, needs a TTY. A prompt appears only when its part is missing.
+- Install prefix `PREFIX`, default `$HOME/.local`; binaries to `$PREFIX/bin`. No sudo.
+- `preflight()` runs before any build: maps each impl to its tool, lists every missing one, exits 1 before creating `$bindir`. The installer never installs compilers.
+- `pick_default`: keep config default if installed; else prompt on a TTY when several are installed, else first in `IMPLS`. Always writes config.
+- Uninstall: removes selected binaries. If none remain, also removes `$bindir/psmem`, config, and the config dir when empty. Otherwise re-runs `pick_default`.
+- Installs the launcher as `$bindir/psmem`; warns when `$bindir` is not on `PATH`.
+
+| Impl | Tool | Minimum | Build |
+|---|---|---|---|
+| go | `go` | 1.27.5 (`go.mod`) | `go build -C "$repo/implementations/go" -trimpath -o "$bindir/psmem_go" .` |
+| rust | `cargo` | 1.85, edition 2024 | `cargo build --release --locked --manifest-path …/rust/Cargo.toml`, then `install -m 755` of `target/release/psmem_rust` |
+| zig | `zig` | 0.17.1 (`build.zig.zon`) | `zig build -Doptimize=ReleaseSafe --prefix "$PREFIX"` |
+| nim | `nim` | 2.0 (developed on 2.4.4) | `nim c -d:release --hints:off --nimcache:build/nimcache --out:"$bindir/psmem_nim" src/main.nim` |
+| blood | `blood` | toolchain 0.0.23 (pre-alpha) | `blood build -o "$bindir/psmem_blood"` |
+
+Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, add to the impl menu (`choose "Implementation" go rust zig nim blood all`), update the root table and README. The launcher needs no change.
 
 ## Shared contract
 
-- Same flags and defaults across impls (`-n` 50, `-p`, `--json`, `--version`). Per-impl deviations are listed in each impl's `AGENTS.md`.
-- Same table and JSON schema, so output can be diffed across impls.
-- Read-only: reads `/proc` and terminal size only. No impl spawns processes.
-
-## Module lists
-
-Module-level maps live in each `implementations/<impl>/AGENTS.md` under Facts. They are not repeated here.
+- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`.
+- Same table and JSON schema, so output can be diffed.
+- Read-only: `/proc` and terminal size only. No impl spawns processes.
