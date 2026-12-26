@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-26
+
+### Changed
+
+- Bench output is one grouped horizontal diagram: per implementation an orange CPU bar (mean wall time) directly above a light-green memory bar (mean peak memory), each scaled to its own metric's worst value, capped to terminal width. Replaces the side-by-side/vertical charts.
+
 ## [0.6.3] - 2026-12-26
 
 ### Changed
