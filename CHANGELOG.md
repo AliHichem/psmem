@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+Four more implementations bring the total to nine.
+
+### Added
+
+- C implementation `psmem_c` 0.1.0 in `implementations/c`, Odin implementation `psmem_odin` 0.1.0 in `implementations/odin`, D implementation `psmem_d` 0.1.0 in `implementations/d`, and Mojo implementation `psmem_mojo` 0.1.0 in `implementations/mojo`, each with its own `AGENTS.md`, `justfile`, and `.gitignore`. Mojo's scan is serial (like Blood), as are C, Odin, and D at introduction (parallel in `0.6.6`). `install.sh all` now installs nine implementations; the root `just run` menu lists all nine.
+
 ## [0.4.2] - 2026-12-26
 
 ### Changed

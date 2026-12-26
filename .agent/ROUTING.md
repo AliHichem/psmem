@@ -9,4 +9,8 @@ Rust | `implementations/rust/AGENTS.md` | editing Rust
 Zig | `implementations/zig/AGENTS.md` | editing Zig
 Nim | `implementations/nim/AGENTS.md` | editing Nim
 Blood | `implementations/blood/AGENTS.md` | editing Blood
+C | `implementations/c/AGENTS.md` | editing C
+Odin | `implementations/odin/AGENTS.md` | editing Odin
+D | `implementations/d/AGENTS.md` | editing D
+Mojo | `implementations/mojo/AGENTS.md` | editing Mojo
 User docs | `README.md`, `CHANGELOG.md` | user-visible change

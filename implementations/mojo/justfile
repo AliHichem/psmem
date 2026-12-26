@@ -1,0 +1,11 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Build psmem_mojo from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    mojo build main.mojo -o build/psmem_mojo
+    build/psmem_mojo {{args}}
+
+# Run the unit tests
+test:
+    mojo run test_main.mojo

@@ -1,0 +1,13 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Build psmem_d from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    ldc2 -O -of=build/psmem_d main.d
+    build/psmem_d {{args}}
+
+# Run the unit tests
+test:
+    mkdir -p build
+    ldc2 -unittest -of=build/test_d main.d
+    build/test_d

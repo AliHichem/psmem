@@ -1,8 +1,8 @@
 #!/bin/sh
-# Installs or removes the psmem launcher and its implementations (go, rust, zig, nim, blood).
+# Installs or removes the psmem launcher and its implementations (go, rust, zig, nim, blood, c, odin, d, mojo).
 set -eu
 
-IMPLS="go rust zig nim blood"
+IMPLS="go rust zig nim blood c odin d mojo"
 PREFIX=${PREFIX:-$HOME/.local}
 bindir=$PREFIX/bin
 config_file=${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl
@@ -29,7 +29,7 @@ fi
 
 usage() {
 	cat <<'EOF'
-usage: install.sh [install|uninstall] [go|rust|zig|nim|blood|all ...]
+usage: install.sh [install|uninstall] [go|rust|zig|nim|blood|c|odin|d|mojo|all ...]
 
 Installs into $PREFIX/bin (default ~/.local/bin). The default implementation
 is stored in ${XDG_CONFIG_HOME:-~/.config}/psmem/impl.
@@ -65,13 +65,17 @@ tool_for() {
 	zig) printf 'zig\n' ;;
 	nim) printf 'nim\n' ;;
 	blood) printf 'blood\n' ;;
+	c) printf 'cc\n' ;;
+	odin) printf 'odin\n' ;;
+	d) printf 'ldc2\n' ;;
+	mojo) printf 'mojo\n' ;;
 	esac
 }
 
 # Extra annotation for a menu option; empty for non-implementation options.
 menu_note() {
 	case $1 in
-	go | rust | zig | nim | blood)
+	go | rust | zig | nim | blood | c | odin | d | mojo)
 		tool=$(tool_for "$1")
 		if command -v "$tool" >/dev/null 2>&1; then
 			avail="$tool ok"
@@ -483,6 +487,20 @@ build() {
 	blood)
 		(cd "$repo/implementations/blood" && blood build -o "$bindir/psmem_blood")
 		;;
+	c)
+		cc -O2 -std=c11 -o "$bindir/psmem_c" "$repo/implementations/c/src/main.c" "$repo/implementations/c/src/parse.c" "$repo/implementations/c/src/format.c" -lm
+		;;
+	odin)
+		(cd "$repo/implementations/odin" && odin build . -out:"$bindir/psmem_odin" -o:speed)
+		;;
+	d)
+		mkdir -p "$repo/implementations/d/build"
+		ldc2 -O -of="$repo/implementations/d/build/psmem_d" "$repo/implementations/d/main.d"
+		install -m 755 "$repo/implementations/d/build/psmem_d" "$bindir/psmem_d"
+		;;
+	mojo)
+		(cd "$repo/implementations/mojo" && mojo build main.mojo -o "$bindir/psmem_mojo")
+		;;
 	esac
 }
 
@@ -562,7 +580,7 @@ sel=
 for a in "$@"; do
 	case $a in
 	install | uninstall) action=$a ;;
-	go | rust | zig | nim | blood) sel="$sel $a" ;;
+	go | rust | zig | nim | blood | c | odin | d | mojo) sel="$sel $a" ;;
 	all) sel="$sel $IMPLS" ;;
 	-h | --help)
 		usage
@@ -583,7 +601,7 @@ if [ -z "$action" ]; then
 fi
 
 if [ -z "$sel" ]; then
-	[ -t 0 ] || die "no implementation given; use go, rust, zig, nim, blood or all"
+	[ -t 0 ] || die "no implementation given; use go, rust, zig, nim, blood, c, odin, d, mojo or all"
 	sel=$(choose_impls)
 fi
 

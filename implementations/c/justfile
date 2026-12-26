@@ -1,0 +1,13 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Build psmem_c from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    cc -O2 -std=c11 -Wall -Wextra -o build/psmem_c src/main.c src/parse.c src/format.c -lm
+    build/psmem_c {{args}}
+
+# Run the unit tests
+test:
+    mkdir -p build
+    cc -std=c11 -Wall -Wextra -o build/test_parse tests/test_parse.c src/parse.c src/format.c -lm
+    build/test_parse

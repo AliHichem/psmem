@@ -10,7 +10,11 @@ Read-only Linux tool: per-program PSS from `/proc`. Repo holds five implementati
 | Rust | implemented | `psmem_rust` | `implementations/rust` | 0.1.3 |
 | Zig | implemented | `psmem_zig` | `implementations/zig` | 0.1.0 |
 | Nim | implemented | `psmem_nim` | `implementations/nim` | 0.1.0 |
-| Blood | implemented (pre-alpha toolchain) | `psmem_blood` | `implementations/blood` | 0.1.0 |
+|Blood|implemented (pre-alpha toolchain)|`psmem_blood`|`implementations/blood`|0.1.0|
+|C|implemented|`psmem_c`|`implementations/c`|0.1.0|
+|Odin|implemented|`psmem_odin`|`implementations/odin`|0.1.0|
+|D|implemented|`psmem_d`|`implementations/d`|0.1.0|
+|Mojo|implemented|`psmem_mojo`|`implementations/mojo`|0.1.0|
 
 Same flags, table, and JSON schema across impls. Impl versions are independent of the launcher (`0.2.0`).
 
@@ -40,6 +44,7 @@ Per-impl checks are in each `implementations/<name>/AGENTS.md`.
 
 - Blood `blood lint` advisory `join5` (8 string params), left as is.
 - Blood scan is serial (no thread primitive in stdlib 0.0.23): ~4x wall time of the parallel impls on process-heavy hosts. Revisit if Blood gains threads.
+- C, Odin, D, and Mojo scans are serial by choice (simplicity over wall time); revisit only if profiling says otherwise.
 - Zig 0.17 removed `b.args`: `zig build run` cannot forward flags; run `zig-out/bin/psmem_zig`.
 - No license chosen.
 

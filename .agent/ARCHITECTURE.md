@@ -45,7 +45,7 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 
 ## Installer `install.sh`
 
-- Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|all ...]`. Selections normalized to `IMPLS` order, deduplicated. `IMPLS="go rust zig nim blood"` is hardcoded.
+- Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|c|odin|d|mojo|all ...]`. Selections normalized to `IMPLS` order, deduplicated. `IMPLS="go rust zig nim blood c odin d mojo"` is hardcoded.
 - No args: prompts, needs a TTY. A prompt appears only when its part is missing.
 - Presentation is shell-only, by design: the installer is the bootstrap, so it must not require Go or Rust (or any impl toolchain) to install the others. On a TTY it prints a header, annotates menu options with build-tool availability and installed state, and colours status lines (gated on stderr being a TTY; `NO_COLOR` disables). Piped runs stay plain. Per-impl build output is captured to a temp log shown only on failure.
 - Prompts: on a TTY, `choose_raw` puts the terminal in raw mode (`stty -echo -icanon`, saved and restored on exit/abort via trap) and redraws in place — arrow keys/`jk`, Enter, digit shortcuts, `q`/Ctrl-C abort (exit 130). The implementation prompt is multi-select (`space` toggles, `a` all/none, a first `[all]` row that toggles or — on Enter — confirms everything; empty confirm flags the hint). Without raw mode (`TERM=dumb`, missing `stty`/`dd`/`od`, or no TTY) it falls back to numbered prompts, where the implementation menu is single-choice with `all`.
@@ -62,8 +62,12 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 | zig | `zig` | 0.17.1 (`build.zig.zon`) | `zig build -Doptimize=ReleaseSafe --prefix "$PREFIX"` |
 | nim | `nim` | 2.0 (developed on 2.4.4) | `nim c -d:release --threads:on --hints:off --nimcache:build/nimcache --out:"$bindir/psmem_nim" src/main.nim` |
 | blood | `blood` | toolchain 0.0.23 (pre-alpha) | `blood build -o "$bindir/psmem_blood"` |
+| c | `cc` | C11 (developed on GCC 16.2) | `cc -O2 -std=c11 -o "$bindir/psmem_c" …/c/src/main.c …/src/parse.c …/src/format.c -lm` |
+| odin | `odin` | dev-2026-12a (rolling nightly tags) | `(cd …/odin && odin build . -out:"$bindir/psmem_odin" -o:speed)` |
+| d | `ldc2` | 1.43.0 (developed on) | `ldc2 -O -of=…/d/build/psmem_d …/d/main.d`, then `install -m 755` (ldc2 drops a `.o` next to `-of=`) |
+| mojo | `mojo` | 1.3.0 | `(cd …/mojo && mojo build main.mojo -o "$bindir/psmem_mojo")` |
 
-Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, add to the impl menu (`choose "Implementation" go rust zig nim blood all`), update the root table and README. The launcher needs no change.
+Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, add to the impl menu (`choose "Implementation" go rust zig nim blood c odin d mojo all`), update the root table and README. The launcher needs no change.
 
 ## Shared contract
 

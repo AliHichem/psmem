@@ -13,6 +13,10 @@ This repository holds several implementations of the same tool and a launcher th
 | Zig            | `psmem_zig`   | [`implementations/zig`](implementations/zig) |
 | Nim            | `psmem_nim`   | [`implementations/nim`](implementations/nim) |
 | Blood          | `psmem_blood` | [`implementations/blood`](implementations/blood) (pre-alpha toolchain) |
+| C              | `psmem_c`     | [`implementations/c`](implementations/c) |
+| Odin           | `psmem_odin`  | [`implementations/odin`](implementations/odin) |
+| D              | `psmem_d`     | [`implementations/d`](implementations/d) |
+| Mojo           | `psmem_mojo`  | [`implementations/mojo`](implementations/mojo) |
 
 ![psmem output](docs/screenshot.png)
 
@@ -27,17 +31,22 @@ Requirements: Linux, and the build tool for each implementation you install. Not
 | `zig` | `zig` | 0.17.1 |
 | `nim` | `nim` | 2.0 (developed on 2.4.4) |
 | `blood` | `blood` | toolchain 0.0.23 (pre-alpha) |
+| `c` | `cc` | C11 (developed on GCC 16.2) |
+| `odin` | `odin` | dev-2026-12a (rolling nightly tags) |
+| `d` | `ldc2` | 1.43.0 (developed on) |
+| `mojo` | `mojo` | 1.3.0 (e.g. `uv pip install mojo`) |
 
 ```sh
 ./install.sh
 ```
 
-The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, or `all`). On a terminal you pick with the arrow keys (or `jk`); for implementations, `space` toggles each one, `a` or the first `[all]` row selects all, and `Enter` confirms (`q` quits). The menus show each implementation's build tool and whether it is available and already installed, status lines are coloured (`NO_COLOR` disables this), and build output is shown only if a build fails. On a terminal without arrow-key support it falls back to numbered prompts. It can also be driven from arguments:
+The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, `mojo`, or `all`). On a terminal you pick with the arrow keys (or `jk`); for implementations, `space` toggles each one, `a` or the first `[all]` row selects all, and `Enter` confirms (`q` quits). The menus show each implementation's build tool and whether it is available and already installed, status lines are coloured (`NO_COLOR` disables this), and build output is shown only if a build fails. On a terminal without arrow-key support it falls back to numbered prompts. It can also be driven from arguments:
 
 ```sh
 ./install.sh install all      # build and install every implementation
 ./install.sh install rust     # install only the Rust implementation
 ./install.sh install zig nim blood  # install the Zig, Nim, and Blood implementations
+./install.sh install c odin d mojo  # install the C, Odin, D, and Mojo implementations
 ./install.sh uninstall go     # remove one implementation
 ./install.sh uninstall all    # remove everything, including the launcher and config
 ```
@@ -78,8 +87,12 @@ Each implementation builds and tests on its own:
 - Zig, from `implementations/zig`: `zig build test`
 - Nim, from `implementations/nim`: `just test`
 - Blood, from `implementations/blood`: `blood test && blood check && blood lint`
+- C, from `implementations/c`: `just test`
+- Odin, from `implementations/odin`: `odin test .`
+- D, from `implementations/d`: `just test`
+- Mojo, from `implementations/mojo`: `just test`
 
-To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, `nim`, or `blood`); with no name it prompts. Each implementation also has its own `just run` in its directory.
+To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, or `mojo`); with no name it prompts. Each implementation also has its own `just run` in its directory.
 
 Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 
@@ -93,6 +106,10 @@ implementations/rust/    Rust implementation (psmem_rust)
 implementations/zig/     Zig implementation (psmem_zig)
 implementations/nim/     Nim implementation (psmem_nim)
 implementations/blood/   Blood implementation (psmem_blood)
+implementations/c/       C implementation (psmem_c)
+implementations/odin/    Odin implementation (psmem_odin)
+implementations/d/       D implementation (psmem_d)
+implementations/mojo/    Mojo implementation (psmem_mojo)
 justfile                 prompts for an implementation and runs its `run` recipe
 docs/screenshot.png      screenshot used above
 CHANGELOG.md             launcher and repository changes

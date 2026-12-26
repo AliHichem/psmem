@@ -1,0 +1,11 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Build psmem_odin from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    odin build . -out:build/psmem_odin -o:speed
+    build/psmem_odin {{args}}
+
+# Run the unit tests
+test:
+    odin test .
