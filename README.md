@@ -11,24 +11,25 @@ This repository holds several implementations of the same tool and a launcher th
 | Go             | `psmem_go`    | [`implementations/go`](implementations/go) |
 | Rust           | `psmem_rust`  | [`implementations/rust`](implementations/rust) |
 | Zig            | `psmem_zig`   | [`implementations/zig`](implementations/zig) |
+| Nim            | `psmem_nim`   | [`implementations/nim`](implementations/nim) |
 | Blood          | `psmem_blood` | [`implementations/blood`](implementations/blood) (pre-alpha toolchain) |
 
 ![psmem output](docs/screenshot.png)
 
 ## Install
 
-Requirements: Linux, and the toolchain for each implementation you install (Go for `go`, Cargo for `rust`, Zig 0.17.1 or newer for `zig`, the Blood toolchain for `blood`). Nothing is installed with root.
+Requirements: Linux, and the toolchain for each implementation you install (Go for `go`, Cargo for `rust`, Zig 0.17.1 or newer for `zig`, Nim 2.0 or newer for `nim`, the Blood toolchain for `blood`). Nothing is installed with root.
 
 ```sh
 ./install.sh
 ```
 
-The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `blood`, or `all`). It can also be driven from arguments:
+The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, or `all`). It can also be driven from arguments:
 
 ```sh
 ./install.sh install all      # build and install every implementation
 ./install.sh install rust     # install only the Rust implementation
-./install.sh install zig blood  # install the Zig and Blood implementations
+./install.sh install zig nim blood  # install the Zig, Nim, and Blood implementations
 ./install.sh uninstall go     # remove one implementation
 ./install.sh uninstall all    # remove everything, including the launcher and config
 ```
@@ -67,9 +68,10 @@ Each implementation builds and tests on its own:
 - Go, from `implementations/go`: `go vet ./... && go test ./...`
 - Rust, from `implementations/rust`: `cargo test` and `cargo clippy --all-targets -- -D warnings`
 - Zig, from `implementations/zig`: `zig build test`
+- Nim, from `implementations/nim`: `just test`
 - Blood, from `implementations/blood`: `blood test && blood check && blood lint`
 
-To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, or `blood`); with no name it prompts. Each implementation also has its own `just run` in its directory.
+To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, `nim`, or `blood`); with no name it prompts. Each implementation also has its own `just run` in its directory.
 
 Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 
@@ -81,6 +83,7 @@ install.sh               build, install, uninstall, and choose the default
 implementations/go/      Go implementation (psmem_go)
 implementations/rust/    Rust implementation (psmem_rust)
 implementations/zig/     Zig implementation (psmem_zig)
+implementations/nim/     Nim implementation (psmem_nim)
 implementations/blood/   Blood implementation (psmem_blood)
 justfile                 prompts for an implementation and runs its `run` recipe
 docs/screenshot.png      screenshot used above
