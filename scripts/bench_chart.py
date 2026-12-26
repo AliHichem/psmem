@@ -11,9 +11,10 @@ title and legend lines above them; one blank line follows the legend).
 
 Each metric is scaled to its own worst value (a full-width bar means
 slowest for CPU, heaviest for memory), so bar lengths compare within a
-metric only; the mean printed in light gray to the left of
-each bar (right-aligned in a column, so all bars start at the same x)
-carries the actual number. Every line is capped to the terminal width
+metric only; the mean printed to the left of each bar (right-aligned in
+a column, so all bars start at the same x) carries the actual number.
+Name and values alternate between regular white and light gray per
+implementation group. Every line is capped to the terminal width
 at print time. Colours are emitted on a TTY unless NO_COLOR is set.
 
 Used by the root justfile's ``bench`` recipe; the recipe skips the chart
@@ -103,11 +104,13 @@ def main() -> int:
     print(f"{indent}{colored(CPU_COLOR, '▬▬▬', color)} cpu (mean wall time)   "
           f"{colored(MEM_COLOR, '▬▬▬', color)} memory (mean peak)")
     print()
-    for label in labels:
+    for gi, label in enumerate(labels):
+        dim = color and gi % 2 == 1
         for j, (code, text, mean) in enumerate(texts[label]):
             worst = worst_cpu if code == CPU_COLOR else worst_mem
-            name = f"{label:<{name_w}}" if j == 0 else " " * name_w
-            value = colored(GRAY, text.rjust(value_w), color)
+            raw_name = f"{label:<{name_w}}" if j == 0 else " " * name_w
+            name = colored(GRAY, raw_name, dim) if j == 0 else raw_name
+            value = colored(GRAY, text.rjust(value_w), dim)
             print(f"{name} {value} {bar(mean, worst, bar_max, code, color)}")
     return 0
 
