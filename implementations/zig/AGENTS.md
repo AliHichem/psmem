@@ -33,4 +33,5 @@ From `implementations/zig`:
 ```sh
 zig build test
 zig build -Doptimize=ReleaseSafe
+# ReleaseSafe vs ReleaseFast measured identical (19.5 ms vs 19.7 ms hyperfine mean, 2026-12-26); keep ReleaseSafe for its safety checks.
 ```

@@ -1,2 +1,2 @@
 run *args:
-    blood run -- {{args}}
+    blood run --release -- {{args}}

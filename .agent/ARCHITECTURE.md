@@ -62,7 +62,7 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 | rust | `cargo` | 1.85, edition 2024 | `cargo build --release --locked --manifest-path …/rust/Cargo.toml`, then `install -m 755` of `target/release/psmem_rust` |
 | zig | `zig` | 0.17.1 (`build.zig.zon`) | `zig build -Doptimize=ReleaseSafe --prefix "$PREFIX"` |
 | nim | `nim` | 2.0 (developed on 2.4.4) | `nim c -d:release --threads:on --hints:off --nimcache:build/nimcache --out:"$bindir/psmem_nim" src/main.nim` |
-| blood | `blood` | toolchain 0.0.23 (pre-alpha) | `blood build -o "$bindir/psmem_blood"` |
+| blood | `blood` | toolchain 0.0.23 (pre-alpha) | `blood build --release --opt 3 -o "$bindir/psmem_blood"` |
 | c | `cc` | C11 (developed on GCC 16.2) | `cc -O2 -std=c11 -o "$bindir/psmem_c" …/c/src/main.c …/src/parse.c …/src/format.c -lm` |
 | odin | `odin` | dev-2026-12a (rolling nightly tags) | `(cd …/odin && odin build . -out:"$bindir/psmem_odin" -o:speed)` |
 | d | `ldc2` | 1.43.0 (developed on) | `ldc2 -O -of=…/d/build/psmem_d …/d/main.d`, then `install -m 755` (ldc2 drops a `.o` next to `-of=`) |

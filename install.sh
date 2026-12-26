@@ -485,7 +485,7 @@ build() {
 		nim c -d:release --threads:on --hints:off --nimcache:"$repo/implementations/nim/build/nimcache" --out:"$bindir/psmem_nim" "$repo/implementations/nim/src/main.nim" >/dev/null
 		;;
 	blood)
-		(cd "$repo/implementations/blood" && blood build -o "$bindir/psmem_blood")
+		(cd "$repo/implementations/blood" && blood build --release --opt 3 -o "$bindir/psmem_blood")
 		;;
 	c)
 		cc -O2 -std=c11 -pthread -o "$bindir/psmem_c" "$repo/implementations/c/src/main.c" "$repo/implementations/c/src/parse.c" "$repo/implementations/c/src/format.c" -lm

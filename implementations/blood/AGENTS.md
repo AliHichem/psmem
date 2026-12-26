@@ -19,7 +19,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 ## Deviations from Rust
 
-- Serial scan: Blood stdlib (toolchain 0.0.23) has no threads, and no impl may spawn processes. Parallel impls are ~4x faster on process-heavy hosts; output does not depend on it.
+- Serial scan: Blood stdlib (toolchain 0.0.23) has no threads, and no impl may spawn processes. Parallel impls are ~4x faster on process-heavy hosts; output does not depend on it. Measured 2026-12-26: `--release --opt 3` vs default build is identical here (103.7 ms vs 102.2 ms hyperfine mean, same binary size) — the serial scan is bound by kernel `/proc` walks, not codegen. The installer still passes the release flags.
 
 ## Checks
 
@@ -29,5 +29,5 @@ From `implementations/blood`:
 blood check
 blood test
 blood lint
-blood build -o psmem_blood
+blood build --release --opt 3 -o psmem_blood
 ```

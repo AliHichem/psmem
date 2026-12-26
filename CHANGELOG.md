@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-26
+
+### Changed
+
+- Blood installer/justfile builds now pass `--release --opt 3` (measured no difference on toolchain 0.0.23 — 103.7 ms default vs 102.2 ms release, identical binary; the serial scan is kernel `/proc`-bound). Zig ReleaseSafe vs ReleaseFast also measured identical (19.5 ms vs 19.7 ms), so Zig keeps ReleaseSafe.
+
 ## [0.6.6] - 2026-12-26
 
 ### Changed
