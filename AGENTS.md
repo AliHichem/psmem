@@ -20,12 +20,15 @@ One repository holds several implementations of the same tool and a launcher plu
 ```
 psmem                      launcher (sh): runs the default psmem_<impl>
 install.sh                 installer (sh): build/install/uninstall, sets the default
+justfile                   `just run`: prompts for an implementation, then runs its justfile's `run`
 AGENTS.md                  this file (CLAUDE.md is a symlink to it)
 README.md                  user-facing docs for the whole repo
 CHANGELOG.md               launcher and repo changes (Keep a Changelog)
 docs/screenshot.png        screenshot used in README.md
 implementations/go/        Go implementation, see implementations/go/AGENTS.md
+implementations/go/justfile    `run`: `go run .`
 implementations/rust/      Rust implementation, see implementations/rust/AGENTS.md
+implementations/rust/justfile  `run`: `cargo run --release --locked`
 ```
 
 ## Launcher: `psmem`

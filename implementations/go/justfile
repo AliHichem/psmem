@@ -1,0 +1,5 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Run psmem_go from source
+run:
+    go run .
