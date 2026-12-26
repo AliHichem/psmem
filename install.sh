@@ -423,14 +423,14 @@ choose() {
 }
 
 # choose_impls: prints the chosen implementation(s), space-separated.
-# Arrow-key mode is a checkbox list over $IMPLS plus an [all] row; numbered
-# fallback keeps the single-choice menu with an 'all' option.
+# Arrow-key mode is a checkbox list with the [all] row first; numbered
+# fallback keeps the single-choice menu, also with 'all' first.
 choose_impls() {
 	if menu_raw_ok; then
 		# shellcheck disable=SC2086 # word splitting of $IMPLS is intended
-		choose_raw many Implementation $IMPLS all && return 0
+		choose_raw many Implementation all $IMPLS && return 0
 	fi
-	pick=$(choose_numbered Implementation $IMPLS all)
+	pick=$(choose_numbered Implementation all $IMPLS)
 	if [ "$pick" = all ]; then
 		printf '%s\n' "$IMPLS"
 	else
