@@ -1,29 +1,27 @@
-# AGENTS.md: Rust implementation (`psmem_rust`)
+# AGENTS.md: Rust (`psmem_rust`)
 
-Read the root `AGENTS.md` first. It covers the launcher, installer, versions, and working rules.
+Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 ## Facts
 
-- Crate: `psmem_rust` 0.1.3 (`Cargo.toml`), edition 2024, Rust 1.85 or newer.
-- Binary: `psmem_rust`. Built by `install.sh` with `cargo build --release --locked --manifest-path implementations/rust/Cargo.toml`, then installed from `target/release/psmem_rust`.
-- Version: from `Cargo.toml` via clap's `version` attribute. `psmem_rust --version` prints `psmem_rust 0.1.3`.
-- Flags (clap derive): `-n` (default 50, 0 = all, negative allowed by parser), `-p NAME`, `--json`, `--version`.
-- Modules:
+- Crate `psmem_rust` 0.1.3, edition 2024, Rust 1.85+. `Cargo.lock` committed; build `--locked`.
+- Version from `Cargo.toml` via clap. `--version` prints `psmem_rust 0.1.3`.
+- Flags (clap derive): `-n` (default 50, 0 = all; negatives accepted), `-p NAME`, `--json`, `--version`.
+- Modules (`src/`):
   - `main.rs`: CLI, output selection, wiring.
-  - `parse.rs`: pure parsers for `/proc` text formats (tested).
-  - `collect.rs`: `/proc` scan and per-program aggregation (tested).
-  - `json.rs`: JSON output with the shared schema (tested).
-  - `render.rs`: comfy-table rendering, bars, colors, units (tested).
-  - `term.rs`: terminal width via `TIOCGWINSZ`.
-- Dependencies: clap, comfy-table (custom_styling), owo-colors, serde, serde_json (raw_value). `Cargo.lock` is committed.
-- Read-only: reads `/proc` and the terminal size only. It spawns no processes.
-- Lints: clippy `all` at warn, promoted to errors by the check command below.
-- `target/` is ignored by `implementations/rust/.gitignore`.
-- History: imported from the former `rsmem` repo as `implementations/rust`. Its tags are `rust-v0.1.1`, `rust-v0.1.2`, `rust-v0.1.3`.
+  - `parse.rs`: pure `/proc` parsers (tested).
+  - `collect.rs`: scan and per-program aggregation (tested).
+  - `json.rs`: shared JSON schema (tested).
+  - `render.rs`: comfy-table, bars, colours, units (tested).
+  - `term.rs`: width via `TIOCGWINSZ`.
+- Dependencies: clap, comfy-table (custom_styling), owo-colors, serde, serde_json (raw_value).
+- Imports no `std::process::Command`.
+- Lints: clippy `all` at warn; `-D warnings` in checks.
+- `target/` ignored by `.gitignore`.
 
 ## Checks
 
-Run from `implementations/rust`:
+From `implementations/rust`:
 
 ```sh
 cargo test
@@ -31,8 +29,4 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release --locked
 ```
 
-The rustup default toolchain is `stable` in this environment, and the `clippy` component is installed.
-
-## Maintenance
-
-Keep this file in sync with any change to the crate name, binary name, flags, module list, dependencies, or the Rust version requirement. See the root `AGENTS.md` "Maintaining this file" section.
+Known flaky: `cargo test` can fail under parallelism. `FakeProc::new(tag)` names dirs `psmem_rust-<pid>-<tag>`, but `fixture()` always passes `"scan"`, so parallel tests delete each other's fixtures (`src/collect.rs`, `fixture()` ~line 281). Affected: `scan_aggregates_by_name_and_counts_skips`, `filter_recomputes_used_and_keeps_total_and_skipped`, sometimes `top_zero_means_all_and_share_is_relative_to_used`. Fix: pass the tag through `fixture()`.

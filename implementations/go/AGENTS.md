@@ -1,31 +1,26 @@
-# AGENTS.md: Go implementation (`psmem_go`)
+# AGENTS.md: Go (`psmem_go`)
 
-Read the root `AGENTS.md` first. It covers the launcher, installer, versions, and working rules.
+Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 ## Facts
 
-- Module: `github.com/hikemu/psmem/implementations/go`. Go `1.27.5` in `go.mod`.
-- Binary: `psmem_go`. Built by `install.sh` with `go build -C implementations/go -trimpath -o <bindir>/psmem_go .`
-- Version: `version = "0.1.3"` constant in `main.go`. `psmem_go -version` prints `psmem_go 0.1.3`.
-- Flags (Go `flag` package): `-n` (default 50, 0 = all), `-p NAME`, `-json`, `-version`. `-h` and `--help` print usage to stderr and exit 0.
+- Module `github.com/hikemu/psmem/implementations/go`, Go 1.27.5 (`go.mod`).
+- Version: `version = "0.1.3"` in `main.go`. `-version` prints `psmem_go 0.1.3`.
+- Flags (`flag` package): `-n` (default 50, 0 = all), `-p NAME`, `-json`, `-version`. `-h` / `--help`: usage to stderr, exit 0.
 - Packages:
   - `main.go`: flags, JSON output, wiring.
-  - `internal/parse`: pure parsers for `/proc` text formats (tested).
-  - `internal/collect`: `/proc` scan, one goroutine per CPU, merged per-name totals (tested, including a parallel test).
-  - `internal/ui`: lipgloss table, bars, colors, terminal detection (`term.go`).
-- Dependency: `github.com/charmbracelet/lipgloss` v1.1.1, including its `table` subpackage.
-- `.gitignore`: `/go` and `/psmem_go`.
+  - `internal/parse`: pure `/proc` parsers (tested).
+  - `internal/collect`: scan, one goroutine per CPU, merged totals (tested, including a parallel test).
+  - `internal/ui`: lipgloss table, bars, colours, terminal detection (`term.go`).
+- Dependency: `github.com/charmbracelet/lipgloss` v1.1.1, including `table`.
+- `.gitignore`: `/go`, `/psmem_go`.
 
 ## Checks
 
-Run from `implementations/go`:
+From `implementations/go`:
 
 ```sh
 gofmt -l .        # must print nothing
 go vet ./...
 go test ./...
 ```
-
-## Maintenance
-
-Keep this file in sync with any change to the module path, binary name, flags, package layout, or the version constant. See the root `AGENTS.md` "Maintaining this file" section.
