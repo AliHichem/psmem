@@ -44,7 +44,7 @@ Per-impl checks are in each `implementations/<name>/AGENTS.md`.
 
 - Blood `blood lint` advisory `join5` (8 string params), left as is.
 - Blood scan is serial (no thread primitive in stdlib 0.0.23): ~4x wall time of the parallel impls on process-heavy hosts. Revisit if Blood gains threads.
-- C, Odin, D, and Mojo scans are serial by choice (simplicity over wall time); revisit only if profiling says otherwise.
+- Mojo scan is serial: Mojo 1.3 has no public thread API (only private pthread FFI in `std.sys.libc._pthread`), so ~5x wall time of the parallel impls, like Blood. Revisit if Mojo gains threads.
 - Zig 0.17 removed `b.args`: `zig build run` cannot forward flags; run `zig-out/bin/psmem_zig`.
 - No license chosen.
 

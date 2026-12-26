@@ -15,7 +15,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 ## Deviations from Rust
 
-- Scan is serial (like Blood); Go/Rust/Zig/Nim are parallel.
+- Scan is serial (like Blood): Mojo 1.3.0 has no public thread API (only private pthread FFI under `std.sys.libc._pthread`), so ~5x wall time of the parallel impls.
 - Output goes through `print`, which does not raise: a closed pipe is not special-cased (the process may die on SIGPIPE instead of exiting quietly).
 - Pretty mode colours bar and percent only (like Nim), no table borders.
 

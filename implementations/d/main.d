@@ -229,6 +229,54 @@ ProcKind readProcess(string root, string pid, out string name, out ulong pss) {
     return ProcKind.counted;
 }
 
+/// One scan worker: pulls pids from a shared atomic counter (dynamic
+/// scheduling, like the Go/Rust scans) and aggregates locally; the main
+/// thread merges per-worker results after joining.
+final class ScanCounter {
+    shared int next;
+}
+
+final class ScanWorker {
+    string root;
+    string[] pids;
+    ScanCounter counter;
+    Program[] programs;
+    int[ string ] index;
+    int skipped;
+
+    this(string root, string[] pids, ScanCounter counter) {
+        this.root = root;
+        this.pids = pids;
+        this.counter = counter;
+    }
+
+    void run() {
+        import core.atomic : atomicFetchAdd;
+        for (;;) {
+            auto i = atomicFetchAdd(counter.next, 1);
+            if (i >= cast(int) pids.length) break;
+            string name;
+            ulong pss;
+            final switch (readProcess(root, pids[i], name, pss)) {
+                case ProcKind.counted:
+                    if (auto idx = name in this.index) {
+                        programs[*idx].procs++;
+                        programs[*idx].pssKb += pss;
+                    } else {
+                        this.index[name] = cast(int) programs.length;
+                        programs ~= Program(name, 1, pss);
+                    }
+                    break;
+                case ProcKind.noAddressSpace:
+                    break;
+                case ProcKind.unreadable:
+                    skipped++;
+                    break;
+            }
+        }
+    }
+}
+
 Report scan(string root) {
     string text;
     if (readFile(root ~ "/meminfo", 1 << 20, text) != ReadErr.ok)
@@ -242,26 +290,37 @@ Report scan(string root) {
     Program[] programs;
     int[ string ] index;
 
+    string[] pids;
     foreach (entry; dirEntries(root, SpanMode.shallow)) {
         auto pid = entry.name.baseName;
-        if (!isPid(pid)) continue;
-        string name;
-        ulong pss;
-        final switch (readProcess(root, pid, name, pss)) {
-            case ProcKind.counted:
-                if (auto i = name in index) {
-                    programs[*i].procs++;
-                    programs[*i].pssKb += pss;
+        if (isPid(pid)) pids ~= pid;
+    }
+
+    import core.thread : Thread;
+    import std.parallelism : totalCPUs;
+    if (pids.length > 0) {
+        auto counter = new ScanCounter;
+        auto nworkers = min(cast(int) totalCPUs, cast(int) pids.length);
+        if (nworkers < 1) nworkers = 1;
+        auto workers = new ScanWorker[nworkers];
+        auto threads = new Thread[nworkers];
+        foreach (k; 0 .. nworkers) {
+            workers[k] = new ScanWorker(root, pids, counter);
+            threads[k] = new Thread(&workers[k].run);
+            threads[k].start();
+        }
+        foreach (t; threads) t.join();
+        foreach (w; workers) {
+            rep.skipped += w.skipped;
+            foreach (p; w.programs) {
+                if (auto i = p.name in index) {
+                    programs[*i].procs += p.procs;
+                    programs[*i].pssKb += p.pssKb;
                 } else {
-                    index[name] = cast(int) programs.length;
-                    programs ~= Program(name, 1, pss);
+                    index[p.name] = cast(int) programs.length;
+                    programs ~= p;
                 }
-                break;
-            case ProcKind.noAddressSpace:
-                break;
-            case ProcKind.unreadable:
-                rep.skipped++;
-                break;
+            }
         }
     }
 

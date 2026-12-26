@@ -2,6 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <ctype.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -146,6 +148,53 @@ static enum proc_kind read_process(const char *root, const char *pid,
 	return PK_COUNTED;
 }
 
+typedef struct {
+	const char *root;
+	char **pids;
+	size_t count;
+	_Atomic size_t *next;
+	Report rep; /* programs/len/cap/skipped only */
+} Worker;
+
+static void worker_add(Report *rep, char *name, uint64_t pss) {
+	size_t i;
+	for (i = 0; i < rep->len; i++) {
+		if (strcmp(rep->programs[i].name, name) == 0) break;
+	}
+	if (i == rep->len) {
+		if (rep->len == rep->cap) {
+			rep->cap = rep->cap ? rep->cap * 2 : 64;
+			rep->programs = realloc(rep->programs,
+			                        rep->cap * sizeof *rep->programs);
+		}
+		rep->programs[rep->len].name = name;
+		rep->programs[rep->len].procs = 1;
+		rep->programs[rep->len].pss_kb = pss;
+		rep->len++;
+	} else {
+		free(name);
+		rep->programs[i].procs++;
+		rep->programs[i].pss_kb += pss;
+	}
+}
+
+/* Dynamic counter over the pid list, like the Go/Rust scans: pids vary
+ * wildly in cost, so static chunks would leave threads idle. */
+static void *scan_worker(void *arg) {
+	Worker *w = arg;
+	for (;;) {
+		size_t i = atomic_fetch_add_explicit(w->next, 1, memory_order_relaxed);
+		if (i >= w->count) break;
+		char *name = NULL;
+		uint64_t pss = 0;
+		enum proc_kind kind = read_process(w->root, w->pids[i], &name, &pss);
+		if (kind == PK_UNREADABLE) { w->rep.skipped++; continue; }
+		if (kind != PK_COUNTED) continue;
+		worker_add(&w->rep, name, pss);
+	}
+	return NULL;
+}
+
 static int program_cmp(const void *a, const void *b) {
 	const Program *pa = a, *pb = b;
 	if (pa->pss_kb != pb->pss_kb) return pa->pss_kb < pb->pss_kb ? 1 : -1;
@@ -169,35 +218,69 @@ static const char *scan(const char *root, Report *rep) {
 
 	DIR *dir = opendir(root);
 	if (!dir) return "cannot read /proc";
+	char **pids = NULL;
+	size_t npids = 0, pidcap = 0;
 	struct dirent *entry;
 	while ((entry = readdir(dir)) != NULL) {
 		if (!is_pid_name(entry->d_name)) continue;
-		char *name = NULL;
-		uint64_t pss = 0;
-		enum proc_kind kind = read_process(root, entry->d_name, &name, &pss);
-		if (kind == PK_UNREADABLE) { rep->skipped++; continue; }
-		if (kind != PK_COUNTED) continue;
-		size_t i;
-		for (i = 0; i < rep->len; i++) {
-			if (strcmp(rep->programs[i].name, name) == 0) break;
+		if (npids == pidcap) {
+			pidcap = pidcap ? pidcap * 2 : 128;
+			pids = realloc(pids, pidcap * sizeof *pids);
 		}
-		if (i == rep->len) {
-			if (rep->len == rep->cap) {
-				rep->cap = rep->cap ? rep->cap * 2 : 64;
-				rep->programs = realloc(rep->programs,
-				                        rep->cap * sizeof *rep->programs);
-			}
-			rep->programs[rep->len].name = name;
-			rep->programs[rep->len].procs = 1;
-			rep->programs[rep->len].pss_kb = pss;
-			rep->len++;
-		} else {
-			free(name);
-			rep->programs[i].procs++;
-			rep->programs[i].pss_kb += pss;
-		}
+		pids[npids++] = strdup(entry->d_name);
 	}
 	closedir(dir);
+
+	if (npids > 0) {
+		long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+		size_t nworkers = ncpu > 0 ? (size_t)ncpu : 1;
+		if (nworkers > npids) nworkers = npids;
+		_Atomic size_t next = 0;
+		Worker *workers = calloc(nworkers, sizeof *workers);
+		pthread_t *threads = calloc(nworkers, sizeof *threads);
+		size_t created = 0;
+		for (size_t k = 0; k < nworkers; k++) {
+			workers[k].root = root;
+			workers[k].pids = pids;
+			workers[k].count = npids;
+			workers[k].next = &next;
+			if (pthread_create(&threads[k], NULL, scan_worker, &workers[k]) == 0)
+				created++;
+			else
+				threads[k] = 0;
+		}
+		if (created == 0) scan_worker(&workers[0]);
+		for (size_t k = 0; k < nworkers; k++)
+			if (threads[k]) pthread_join(threads[k], NULL);
+
+		for (size_t k = 0; k < nworkers; k++) {
+			rep->skipped += workers[k].rep.skipped;
+			for (size_t i = 0; i < workers[k].rep.len; i++) {
+				Program *p = &workers[k].rep.programs[i];
+				size_t j;
+				for (j = 0; j < rep->len; j++) {
+					if (strcmp(rep->programs[j].name, p->name) == 0) break;
+				}
+				if (j == rep->len) {
+					if (rep->len == rep->cap) {
+						rep->cap = rep->cap ? rep->cap * 2 : 64;
+						rep->programs = realloc(rep->programs,
+						                        rep->cap * sizeof *rep->programs);
+					}
+					rep->programs[rep->len++] = *p;
+				} else {
+					free(p->name);
+					rep->programs[j].procs += p->procs;
+					rep->programs[j].pss_kb += p->pss_kb;
+				}
+			}
+			free(workers[k].rep.programs);
+		}
+		free(workers);
+		free(threads);
+	}
+	for (size_t i = 0; i < npids; i++) free(pids[i]);
+	free(pids);
 
 	qsort(rep->programs, rep->len, sizeof *rep->programs, program_cmp);
 	for (size_t i = 0; i < rep->len; i++) rep->used_kb += rep->programs[i].pss_kb;

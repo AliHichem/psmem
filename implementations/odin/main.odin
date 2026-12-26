@@ -6,7 +6,9 @@ import "core:os"
 import posix "core:sys/posix"
 import "core:slice"
 import "core:strconv"
+import "core:sync"
 import "core:strings"
+import "core:thread"
 
 VERSION :: "0.1.0"
 PROC_ROOT :: "/proc"
@@ -139,6 +141,56 @@ read_process :: proc(root, pid: string) -> (name: string, pss: u64, kind: Proc_K
 	return lossy_utf8(comm_name(comm_text)), kb, .Counted
 }
 
+Scan_Shared :: struct {
+	mutex: sync.Mutex,
+	next:  int,
+	wg:    sync.Wait_Group,
+}
+
+Worker :: struct {
+	root:   string,
+	pids:   []string,
+	shared: ^Scan_Shared,
+	rep:    Report,
+}
+
+account :: proc(rep: ^Report, name: string, pss: u64, kind: Proc_Kind) {
+	switch kind {
+	case .Counted:
+		for &p in rep.programs {
+			if p.name == name {
+				p.procs += 1
+				p.pss_kb += pss
+				return
+			}
+		}
+		append(&rep.programs, Program{name = name, procs = 1, pss_kb = pss})
+	case .No_Address_Space:
+	case .Unreadable:
+		rep.skipped += 1
+	}
+}
+
+// Dynamic counter over the pid list, like the Go/Rust scans: pids vary
+// wildly in cost, so static chunks would leave threads idle.
+scan_worker :: proc(data: rawptr) {
+	w := (^Worker)(data)
+	defer sync.wait_group_done(&w.shared.wg)
+	// Workers read many pid files; the per-thread temp arena balloons
+	// (each thread grows its own), so read via the heap allocator instead
+	// (short-lived process: these allocations are simply left unreclaimed).
+	context.temp_allocator = context.allocator
+	for {
+		sync.mutex_lock(&w.shared.mutex)
+		i := w.shared.next
+		w.shared.next += 1
+		sync.mutex_unlock(&w.shared.mutex)
+		if i >= len(w.pids) do break
+		name, pss, kind := read_process(w.root, w.pids[i])
+		account(&w.rep, name, pss, kind)
+	}
+}
+
 scan :: proc(root: string) -> (rep: Report, err_msg: string) {
 	meminfo_path := strings.concatenate({root, "/meminfo"}, context.temp_allocator)
 	text, rerr := read_capped(meminfo_path, 1 << 20)
@@ -149,28 +201,54 @@ scan :: proc(root: string) -> (rep: Report, err_msg: string) {
 
 	dir := c_opendir(strings.clone_to_cstring(root, context.temp_allocator))
 	if dir == nil do return {}, "cannot read /proc"
-	defer posix.closedir(posix.DIR(dir))
+	pids := make([dynamic]string)
 	for {
 		entry := c_readdir(dir)
 		if entry == nil do break
 		pid := string(cstring(&entry.d_name[0]))
 		if !is_pid(pid) do continue
-		name, pss, kind := read_process(root, pid)
-		switch kind {
-		case .Counted:
-			found := -1
-			for p, i in rep.programs {
-				if p.name == name { found = i; break }
+		append(&pids, strings.clone(pid))
+	}
+	posix.closedir(posix.DIR(dir))
+
+	if len(pids) > 0 {
+		nworkers := int(posix.sysconf(posix.SC(posix._SC_NPROCESSORS_ONLN)))
+		if nworkers < 1 do nworkers = 4
+		nworkers = min(nworkers, len(pids))
+		shared := Scan_Shared{}
+		workers := make([]Worker, nworkers)
+		sync.wait_group_add(&shared.wg, nworkers)
+		spawned := 0
+		for k in 0 ..< nworkers {
+			workers[k] = Worker{root = root, pids = pids[:], shared = &shared}
+			if thread.create_and_start_with_data(&workers[k], scan_worker) != nil {
+				spawned += 1
 			}
-			if found >= 0 {
-				rep.programs[found].procs += 1
-				rep.programs[found].pss_kb += pss
-			} else {
-				append(&rep.programs, Program{name = name, procs = 1, pss_kb = pss})
+		}
+		// Unspawned workers never call done; balance their counts.
+		sync.wait_group_add(&shared.wg, -(nworkers - spawned))
+		if spawned == 0 {
+			for pid in pids {
+				name, pss, kind := read_process(root, pid)
+				account(&rep, name, pss, kind)
 			}
-		case .No_Address_Space:
-		case .Unreadable:
-			rep.skipped += 1
+		} else {
+			sync.wait_group_wait(&shared.wg)
+			for w in workers {
+				rep.skipped += w.rep.skipped
+				for p in w.rep.programs {
+					found := false
+					for &q in rep.programs {
+						if q.name == p.name {
+							q.procs += p.procs
+							q.pss_kb += p.pss_kb
+							found = true
+							break
+						}
+					}
+					if !found do append(&rep.programs, p)
+				}
+			}
 		}
 	}
 

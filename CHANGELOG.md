@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-26
+
+### Changed
+
+- C, Odin, and D scans are now parallel (dynamic pid counter across one worker per CPU, per-worker aggregation merged after join, like Go/Rust/Zig/Nim): ~100 ms → ~20 ms wall time on this host, in line with the other parallel impls. C links pthreads, Odin workers read via the heap allocator (per-thread temp arenas had ballooned peak memory to ~63 MiB), D uses `core.thread` workers with `std.parallelism.totalCPUs` for the count. Mojo remains serial (1.3 has no public thread API, only private pthread FFI).
+
 ## [0.6.5] - 2026-12-26
 
 ### Changed

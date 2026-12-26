@@ -488,7 +488,7 @@ build() {
 		(cd "$repo/implementations/blood" && blood build -o "$bindir/psmem_blood")
 		;;
 	c)
-		cc -O2 -std=c11 -o "$bindir/psmem_c" "$repo/implementations/c/src/main.c" "$repo/implementations/c/src/parse.c" "$repo/implementations/c/src/format.c" -lm
+		cc -O2 -std=c11 -pthread -o "$bindir/psmem_c" "$repo/implementations/c/src/main.c" "$repo/implementations/c/src/parse.c" "$repo/implementations/c/src/format.c" -lm
 		;;
 	odin)
 		(cd "$repo/implementations/odin" && odin build . -out:"$bindir/psmem_odin" -o:speed)
