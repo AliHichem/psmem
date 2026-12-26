@@ -12,7 +12,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/hikemu/psmem/internal/parse"
+	"github.com/hikemu/psmem/implementations/go/internal/parse"
 )
 
 // Program is the aggregate memory footprint of all processes sharing a name.

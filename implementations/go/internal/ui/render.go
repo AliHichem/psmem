@@ -11,7 +11,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/lipgloss/table"
-	"github.com/hikemu/psmem/internal/collect"
+	"github.com/hikemu/psmem/implementations/go/internal/collect"
 )
 
 const (

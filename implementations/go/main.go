@@ -1,4 +1,4 @@
-// Command psmem reports memory (PSS) per program name on Linux, read-only,
+// Command psmem_go reports memory (PSS) per program name on Linux, read-only,
 // from /proc.
 package main
 
@@ -9,11 +9,14 @@ import (
 	"io"
 	"os"
 
-	"github.com/hikemu/psmem/internal/collect"
-	"github.com/hikemu/psmem/internal/ui"
+	"github.com/hikemu/psmem/implementations/go/internal/collect"
+	"github.com/hikemu/psmem/implementations/go/internal/ui"
 )
 
-const defaultWidth = 80
+const (
+	defaultWidth = 80
+	version      = "0.1.3"
+)
 
 type jsonProgram struct {
 	Name         string  `json:"name"`
@@ -34,15 +37,21 @@ func main() {
 	top := flag.Int("n", 50, "show the top N programs (0 shows all)")
 	filter := flag.String("p", "", "only programs whose name contains this (case-insensitive)")
 	asJSON := flag.Bool("json", false, "print JSON instead of a table")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: psmem [-n N] [-p NAME] [--json]")
+		fmt.Fprintln(os.Stderr, "usage: psmem_go [-n N] [-p NAME] [--json] [--version]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
+	if *showVersion {
+		fmt.Println("psmem_go", version)
+		return
+	}
+
 	rep, err := collect.Scan("/proc")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "psmem:", err)
+		fmt.Fprintln(os.Stderr, "psmem_go:", err)
 		os.Exit(1)
 	}
 	if *filter != "" {
@@ -51,7 +60,7 @@ func main() {
 
 	if *asJSON {
 		if err := writeJSON(os.Stdout, rep, *top); err != nil {
-			fmt.Fprintln(os.Stderr, "psmem:", err)
+			fmt.Fprintln(os.Stderr, "psmem_go:", err)
 			os.Exit(1)
 		}
 		return

@@ -1,4 +1,4 @@
-module github.com/hikemu/psmem
+module github.com/hikemu/psmem/implementations/go
 
 go 1.27.5
 
