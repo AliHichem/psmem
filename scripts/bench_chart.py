@@ -4,7 +4,7 @@
 Reads a hyperfine JSON export (schema v2: ``results[].measurements[]``)
 from the file named on the command line and prints a single horizontal
 diagram: one group per implementation (ordered by CPU time, fastest
-first), each group with two adjacent bars — CPU (mean wall time, orange)
+first), each group with two adjacent thin bars — CPU (mean wall time, orange)
 on top and memory (mean peak RSS, light green) directly below, no gap
 between them or between groups (groups are consecutive lines, like the
 title and legend lines above them).
@@ -61,7 +61,9 @@ def metric(data, key):
 
 
 def bar(mean, worst, bar_max, code, color):
-    plain = "█" * max(1, round(mean / worst * bar_max))
+    # U+25AC BLACK RECTANGLE renders mid-height in the cell: thin bars,
+    # unlike U+2588 FULL BLOCK which fills the whole line height.
+    plain = "▬" * max(1, round(mean / worst * bar_max))
     return colored(code, plain, color) + " " * (bar_max - len(plain))
 
 
@@ -94,8 +96,8 @@ def main() -> int:
     worst_mem = max((mean for mean, _ in mem.values()), default=1)
 
     print("\nbench results — cpu vs memory (bars scaled per metric)")
-    print(f"{'':<{name_w}} {colored(CPU_COLOR, '███', color)} cpu (mean wall time)   "
-          f"{colored(MEM_COLOR, '███', color)} memory (mean peak)")
+    print(f"{'':<{name_w}} {colored(CPU_COLOR, '▬▬▬', color)} cpu (mean wall time)   "
+          f"{colored(MEM_COLOR, '▬▬▬', color)} memory (mean peak)")
     for label in labels:
         for j, (code, text, mean) in enumerate(texts[label]):
             worst = worst_cpu if code == CPU_COLOR else worst_mem
