@@ -13,4 +13,4 @@ C | `implementations/c/AGENTS.md` | editing C
 Odin | `implementations/odin/AGENTS.md` | editing Odin
 D | `implementations/d/AGENTS.md` | editing D
 Mojo | `implementations/mojo/AGENTS.md` | editing Mojo
-User docs | `README.md`, `CHANGELOG.md` | user-visible change
+User docs | `README.md`, `CHANGELOG.md` (Keep-a-Changelog history, tags `v0.1.0`–`v0.6.8` and `rust-v0.1.0`–`rust-v0.1.3` at release boundaries; bump `PSMEM_VERSION` in `psmem` with it) | user-visible change

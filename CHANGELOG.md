@@ -6,6 +6,19 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-28
+
+The launcher advances to `0.6.8`; implementation versions remain
+independent (Go and Rust stay at `0.1.3`, the rest at `0.1.0`).
+
+### Changed
+
+- Bench chart alternates name/value colour white and gray per implementation.
+- The multi-version changelog is now injected into the git history itself:
+  every release boundary carries the changelog state and launcher version
+  of its era (see the `v0.1.0`–`v0.6.8` and `rust-v0.1.0`–`rust-v0.1.3`
+  tags).
+
 ## [0.6.7] - 2026-12-26
 
 ### Changed

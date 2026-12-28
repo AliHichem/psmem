@@ -16,12 +16,13 @@ Read-only Linux tool: per-program PSS from `/proc`. Repo holds five implementati
 |D|implemented|`psmem_d`|`implementations/d`|0.1.0|
 |Mojo|implemented|`psmem_mojo`|`implementations/mojo`|0.1.0|
 
-Same flags, table, and JSON schema across impls. Impl versions are independent of the launcher (`0.2.0`).
+Same flags, table, and JSON schema across impls. Impl versions are independent of the launcher (`0.6.8`).
 
 ## Versions and tags
 
-- Go and Rust tags: `v0.1.1`, `v0.1.3` (Go; no `v0.1.2`); `rust-v0.1.1`–`rust-v0.1.3` (Rust history from the former `rsmem` repo).
+- Go tags: `v0.1.0`–`v0.1.3`; project/launcher tags: `v0.2.0`–`v0.6.8` (minors at era starts, patches at later clusters within the era); Rust tags: `rust-v0.1.0`–`rust-v0.1.3` (Rust history from the former `rsmem` repo, merged in the multi-implementation restructure).
 - Tags are local only. Nothing is pushed.
+- History was rewritten (2026-12-28; backups at `backup/pre-version-history`, `backup/pre-split-0.3-history`, and `backup/pre-patch-split-history`) so every commit carries its era's `CHANGELOG.md` state and launcher/impl version. Release: bump `PSMEM_VERSION` in `psmem` (the launcher version source), add a dated `CHANGELOG.md` entry in the same change, tag `v<version>` at the release commit. Pre-1.0: minor bump for features, patch for fixes. Future releases add their entry normally, no further rewrite.
 
 ## Checks
 
