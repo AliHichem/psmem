@@ -1,0 +1,10 @@
+set shell := ["sh", "-eu", "-c"]
+
+build:
+    mkdir -p build
+    tmp=$(mktemp -d) && cc -O2 -pthread -o "$tmp/psmem_asm" src/*.s -lm && mv "$tmp/psmem_asm" build/psmem_asm; rc=$?; rm -rf "$tmp"; exit $rc
+
+test:
+    mkdir -p build
+    cc -std=c11 -Wall -Wextra -o build/test_asm tests/test_asm.c src/parse.s src/utf8.s src/format.s src/cp.s src/procfs.s -lm
+    build/test_asm
