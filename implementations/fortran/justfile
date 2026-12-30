@@ -1,0 +1,16 @@
+set shell := ["sh", "-eu", "-c"]
+
+src := "src/psmem_libc.f90 src/psmem_parse.f90 src/psmem_format.f90 src/psmem_report.f90 src/psmem_scan.f90 src/psmem_render.f90 src/psmem_args.f90 src/psmem.f90"
+flags := "-O2 -std=f2008 -Wall -Wextra -pthread"
+
+# Build psmem_fortran from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    gfortran {{flags}} -J build -o build/psmem_fortran {{src}}
+    build/psmem_fortran {{args}}
+
+# Run the unit tests
+test:
+    mkdir -p build
+    gfortran {{flags}} -J build -o build/test_parse src/psmem_libc.f90 src/psmem_parse.f90 src/psmem_format.f90 tests/test_parse.f90
+    build/test_parse
