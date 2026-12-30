@@ -1,8 +1,8 @@
 #!/bin/sh
-# Installs or removes the psmem launcher and its implementations (go, rust, zig, nim, blood, c, odin, d, mojo).
+# Installs or removes the psmem launcher and its implementations (go, rust, zig, nim, blood, c, odin, d, mojo, asm, cpp, fortran, ada).
 set -eu
 
-IMPLS="go rust zig nim blood c odin d mojo"
+IMPLS="go rust zig nim blood c odin d mojo asm cpp fortran ada"
 PREFIX=${PREFIX:-$HOME/.local}
 bindir=$PREFIX/bin
 config_file=${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl
@@ -29,7 +29,7 @@ fi
 
 usage() {
 	cat <<'EOF'
-usage: install.sh [install|uninstall] [go|rust|zig|nim|blood|c|odin|d|mojo|all ...]
+usage: install.sh [install|uninstall] [go|rust|zig|nim|blood|c|odin|d|mojo|asm|cpp|fortran|ada|all ...]
 
 Installs into $PREFIX/bin (default ~/.local/bin). The default implementation
 is stored in ${XDG_CONFIG_HOME:-~/.config}/psmem/impl.
@@ -69,13 +69,17 @@ tool_for() {
 	odin) printf 'odin\n' ;;
 	d) printf 'ldc2\n' ;;
 	mojo) printf 'mojo\n' ;;
+	asm) printf 'cc\n' ;;
+	cpp) printf 'c++\n' ;;
+	fortran) printf 'gfortran\n' ;;
+	ada) printf 'gnatmake\n' ;;
 	esac
 }
 
 # Extra annotation for a menu option; empty for non-implementation options.
 menu_note() {
 	case $1 in
-	go | rust | zig | nim | blood | c | odin | d | mojo)
+	go | rust | zig | nim | blood | c | odin | d | mojo | asm | cpp | fortran | ada)
 		tool=$(tool_for "$1")
 		if command -v "$tool" >/dev/null 2>&1; then
 			avail="$tool ok"
@@ -452,6 +456,11 @@ installed_impls() {
 
 # preflight: checks the build tool of every selected implementation before any build starts.
 preflight() {
+	for i in $sel; do
+		if [ "$i" = asm ] && [ "$(uname -m)" != x86_64 ]; then
+			die "psmem_asm is x86-64 only; this host is $(uname -m)"
+		fi
+	done
 	missing=
 	found=
 	for i in $sel; do
@@ -492,6 +501,27 @@ build() {
 		;;
 	odin)
 		(cd "$repo/implementations/odin" && odin build . -out:"$bindir/psmem_odin" -o:speed)
+		;;
+	cpp)
+		c++ -O2 -std=c++17 -Wall -Wextra -pthread -o "$bindir/psmem_cpp" "$repo/implementations/cpp/src/main.cpp" "$repo/implementations/cpp/src/parse.cpp" "$repo/implementations/cpp/src/format.cpp"
+		;;
+	asm)
+		(cd "$repo/implementations/asm/src" && cc -O2 -pthread -o "$bindir/psmem_asm" ./*.s -lm)
+		;;
+	ada)
+		(
+			tmp=$(mktemp -d) || exit 1
+			trap 'rm -rf -- "$tmp"' 0
+			cd "$repo/implementations/ada" && gnatmake -O2 -gnat2022 -gnatwa -gnatyg -aIsrc -D "$tmp" -o "$bindir/psmem_ada" main.adb
+		)
+		;;
+	fortran)
+		(
+			src="$repo/implementations/fortran/src"
+			tmp=$(mktemp -d) || exit 1
+			trap 'rm -rf -- "$tmp"' 0
+			gfortran -O2 -std=f2008 -Wall -Wextra -pthread -J "$tmp" -o "$bindir/psmem_fortran" "$src/psmem_libc.f90" "$src/psmem_parse.f90" "$src/psmem_format.f90" "$src/psmem_report.f90" "$src/psmem_scan.f90" "$src/psmem_render.f90" "$src/psmem_args.f90" "$src/psmem.f90"
+		)
 		;;
 	d)
 		mkdir -p "$repo/implementations/d/build"
@@ -580,7 +610,7 @@ sel=
 for a in "$@"; do
 	case $a in
 	install | uninstall) action=$a ;;
-	go | rust | zig | nim | blood | c | odin | d | mojo) sel="$sel $a" ;;
+	go | rust | zig | nim | blood | c | odin | d | mojo | asm | cpp | fortran | ada) sel="$sel $a" ;;
 	all) sel="$sel $IMPLS" ;;
 	-h | --help)
 		usage
@@ -601,7 +631,7 @@ if [ -z "$action" ]; then
 fi
 
 if [ -z "$sel" ]; then
-	[ -t 0 ] || die "no implementation given; use go, rust, zig, nim, blood, c, odin, d, mojo or all"
+	[ -t 0 ] || die "no implementation given; use go, rust, zig, nim, blood, c, odin, d, mojo, asm, cpp, fortran, ada or all"
 	sel=$(choose_impls)
 fi
 

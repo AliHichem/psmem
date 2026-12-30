@@ -15,8 +15,12 @@ Read-only Linux tool: per-program PSS from `/proc`. Repo holds five implementati
 |Odin|implemented|`psmem_odin`|`implementations/odin`|0.1.0|
 |D|implemented|`psmem_d`|`implementations/d`|0.1.0|
 |Mojo|implemented|`psmem_mojo`|`implementations/mojo`|0.1.0|
+|Assembly|implemented (x86-64 only)|`psmem_asm`|`implementations/asm`|0.1.0|
+|C++|implemented|`psmem_cpp`|`implementations/cpp`|0.1.0|
+|Fortran|implemented|`psmem_fortran`|`implementations/fortran`|0.1.0|
+|Ada|implemented|`psmem_ada`|`implementations/ada`|0.1.0|
 
-Same flags, table, and JSON schema across impls. Impl versions are independent of the launcher (`0.6.8`).
+Same flags, table, and JSON schema across impls. Impl versions are independent of the launcher (`0.7.0`).
 
 ## Versions and tags
 

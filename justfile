@@ -90,7 +90,11 @@ run impl="":
         echo "  7) odin"
         echo "  8) d"
         echo "  9) mojo"
-        printf 'Choose [1-9]: '
+        echo "  10) asm"
+        echo "  11) cpp"
+        echo "  12) fortran"
+        echo "  13) ada"
+        printf 'Choose [1-13]: '
         read -r choice
     fi
     case "$choice" in
@@ -103,6 +107,10 @@ run impl="":
         7|odin) impl=odin ;;
         8|d) impl=d ;;
         9|mojo) impl=mojo ;;
+        10|asm) impl=asm ;;
+        11|cpp) impl=cpp ;;
+        12|fortran) impl=fortran ;;
+        13|ada) impl=ada ;;
         *) echo "invalid choice: $choice" >&2; exit 1 ;;
     esac
     exec just --justfile "implementations/$impl/justfile" --working-directory "implementations/$impl" run

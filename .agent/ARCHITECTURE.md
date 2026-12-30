@@ -46,7 +46,7 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 
 ## Installer `install.sh`
 
-- Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|c|odin|d|mojo|all ...]`. Selections normalized to `IMPLS` order, deduplicated. `IMPLS="go rust zig nim blood c odin d mojo"` is hardcoded.
+- Usage: `install.sh [install|uninstall] [go|rust|zig|nim|blood|c|odin|d|mojo|asm|cpp|fortran|ada|all ...]`. Selections normalized to `IMPLS` order, deduplicated. `IMPLS="go rust zig nim blood c odin d mojo asm cpp fortran ada"` is hardcoded.
 - No args: prompts, needs a TTY. A prompt appears only when its part is missing.
 - Presentation is shell-only, by design: the installer is the bootstrap, so it must not require Go or Rust (or any impl toolchain) to install the others. On a TTY it prints a header, annotates menu options with build-tool availability and installed state, and colours status lines (gated on stderr being a TTY; `NO_COLOR` disables). Piped runs stay plain. Per-impl build output is captured to a temp log shown only on failure.
 - Prompts: on a TTY, `choose_raw` puts the terminal in raw mode (`stty -echo -icanon`, saved and restored on exit/abort via trap) and redraws in place — arrow keys/`jk`, Enter, digit shortcuts, `q`/Ctrl-C abort (exit 130). The implementation prompt is multi-select (`space` toggles, `a` all/none, a first `[all]` row that toggles or — on Enter — confirms everything; empty confirm flags the hint). Without raw mode (`TERM=dumb`, missing `stty`/`dd`/`od`, or no TTY) it falls back to numbered prompts, where the implementation menu is single-choice with `all`.
@@ -67,8 +67,12 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 | odin | `odin` | dev-2026-12a (rolling nightly tags) | `(cd …/odin && odin build . -out:"$bindir/psmem_odin" -o:speed)` |
 | d | `ldc2` | 1.43.0 (developed on) | `ldc2 -O -of=…/d/build/psmem_d …/d/main.d`, then `install -m 755` (ldc2 drops a `.o` next to `-of=`) |
 | mojo | `mojo` | 1.3.0 | `(cd …/mojo && mojo build main.mojo -o "$bindir/psmem_mojo")` |
+| asm | `cc` | GNU as, x86-64 only (`preflight` checks `uname -m`) | `(cd …/asm/src && cc -O2 -pthread -o "$bindir/psmem_asm" ./*.s -lm)` |
+| cpp | `c++` | C++17 (developed on GCC 16.2) | `c++ -O2 -std=c++17 -Wall -Wextra -pthread -o "$bindir/psmem_cpp" …/cpp/src/main.cpp …/src/parse.cpp …/src/format.cpp` |
+| fortran | `gfortran` | Fortran 2008 (developed on GCC 16.2) | subshell: `gfortran -O2 -std=f2008 -pthread -J <mktemp> -o "$bindir/psmem_fortran"` over `src/psmem_{libc,parse,format,report,scan,render,args}.f90` then `psmem.f90`; temp dir removed by trap |
+| ada | `gnatmake` | Ada 2022 (developed on GNAT 16.2) | subshell: `cd …/ada && gnatmake -O2 -gnat2022 -gnatwa -gnatyg -aIsrc -D <mktemp> -o "$bindir/psmem_ada" main.adb` |
 
-Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, add to the impl menu (`choose "Implementation" go rust zig nim blood c odin d mojo all`), update the root table and README. The launcher needs no change.
+Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, add to the impl menu (`choose "Implementation" go rust zig nim blood c odin d mojo asm cpp fortran ada all`), update the root table and README. The launcher needs no change.
 
 ## Shared contract
 

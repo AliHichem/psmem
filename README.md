@@ -17,6 +17,10 @@ This repository holds several implementations of the same tool and a launcher th
 | Odin           | `psmem_odin`  | [`implementations/odin`](implementations/odin) |
 | D              | `psmem_d`     | [`implementations/d`](implementations/d) |
 | Mojo           | `psmem_mojo`  | [`implementations/mojo`](implementations/mojo) |
+| Assembly       | `psmem_asm`   | [`implementations/asm`](implementations/asm) (x86-64 only) |
+| C++            | `psmem_cpp`   | [`implementations/cpp`](implementations/cpp) |
+| Fortran        | `psmem_fortran` | [`implementations/fortran`](implementations/fortran) |
+| Ada            | `psmem_ada`   | [`implementations/ada`](implementations/ada) |
 
 ![psmem output](docs/screenshot.png)
 
@@ -35,18 +39,23 @@ Requirements: Linux, and the build tool for each implementation you install. Not
 | `odin` | `odin` | dev-2026-12a (rolling nightly tags) |
 | `d` | `ldc2` | 1.43.0 (developed on) |
 | `mojo` | `mojo` | 1.3.0 (e.g. `uv pip install mojo`) |
+| `asm` | `cc` | GNU as, x86-64 Linux only (developed on GCC 16.2) |
+| `cpp` | `c++` | C++17 (developed on GCC 16.2) |
+| `fortran` | `gfortran` | Fortran 2008 (developed on GCC 16.2) |
+| `ada` | `gnatmake` | Ada 2022 (developed on GNAT 16.2) |
 
 ```sh
 ./install.sh
 ```
 
-The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, `mojo`, or `all`). On a terminal you pick with the arrow keys (or `jk`); for implementations, `space` toggles each one, `a` or the first `[all]` row selects all, and `Enter` confirms (`q` quits). The menus show each implementation's build tool and whether it is available and already installed, status lines are coloured (`NO_COLOR` disables this), and build output is shown only if a build fails. On a terminal without arrow-key support it falls back to numbered prompts. It can also be driven from arguments:
+The script asks whether to install or uninstall, then which implementation (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, `mojo`, `asm`, `cpp`, `fortran`, `ada`, or `all`). On a terminal you pick with the arrow keys (or `jk`); for implementations, `space` toggles each one, `a` or the first `[all]` row selects all, and `Enter` confirms (`q` quits). The menus show each implementation's build tool and whether it is available and already installed, status lines are coloured (`NO_COLOR` disables this), and build output is shown only if a build fails. On a terminal without arrow-key support it falls back to numbered prompts. It can also be driven from arguments:
 
 ```sh
 ./install.sh install all      # build and install every implementation
 ./install.sh install rust     # install only the Rust implementation
 ./install.sh install zig nim blood  # install the Zig, Nim, and Blood implementations
 ./install.sh install c odin d mojo  # install the C, Odin, D, and Mojo implementations
+./install.sh install asm cpp fortran ada  # install the Assembly, C++, Fortran, and Ada implementations
 ./install.sh uninstall go     # remove one implementation
 ./install.sh uninstall all    # remove everything, including the launcher and config
 ```
@@ -91,8 +100,12 @@ Each implementation builds and tests on its own:
 - Odin, from `implementations/odin`: `odin test .`
 - D, from `implementations/d`: `just test`
 - Mojo, from `implementations/mojo`: `just test`
+- Assembly, from `implementations/asm`: `just test`
+- C++, from `implementations/cpp`: `just test`
+- Fortran, from `implementations/fortran`: `just test`
+- Ada, from `implementations/ada`: `just test`
 
-To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, or `mojo`); with no name it prompts. Each implementation also has its own `just run` in its directory.
+To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, `mojo`, `asm`, `cpp`, `fortran`, or `ada`); with no name it prompts. Each implementation also has its own `just run` in its directory.
 
 Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 
@@ -110,6 +123,10 @@ implementations/c/       C implementation (psmem_c)
 implementations/odin/    Odin implementation (psmem_odin)
 implementations/d/       D implementation (psmem_d)
 implementations/mojo/    Mojo implementation (psmem_mojo)
+implementations/asm/     Assembly implementation (psmem_asm)
+implementations/cpp/     C++ implementation (psmem_cpp)
+implementations/fortran/ Fortran implementation (psmem_fortran)
+implementations/ada/     Ada implementation (psmem_ada)
 justfile                 prompts for an implementation and runs its `run` recipe
 docs/screenshot.png      screenshot used above
 CHANGELOG.md             launcher and repository changes

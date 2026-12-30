@@ -6,6 +6,15 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
+The launcher advances to `0.7.0`; implementation versions are independent
+(Go and Rust stay at `0.1.3`, the rest at `0.1.0`).
+
+### Added
+
+- Four implementations, each a port of the C scan with the same flags, table, JSON schema, and parallel design: Assembly (`psmem_asm`, x86-64 only), C++ (`psmem_cpp`), Fortran (`psmem_fortran`), and Ada (`psmem_ada`). The installer, launcher menu, and `just run` accept them.
+
 ## [0.6.8] - 2026-12-28
 
 The launcher advances to `0.6.8`; implementation versions remain
