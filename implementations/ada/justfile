@@ -1,0 +1,13 @@
+set shell := ["sh", "-eu", "-c"]
+
+# Build psmem_ada from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    gnatmake -O2 -gnat2022 -gnatwa -gnatyg -aIsrc -D build -o build/psmem_ada main.adb
+    build/psmem_ada {{args}}
+
+# Run the unit tests
+test:
+    mkdir -p build
+    gnatmake -gnat2022 -gnatwa -gnatyg -aIsrc -D build -o build/test_parse tests/test_parse.adb
+    build/test_parse
