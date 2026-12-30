@@ -10,7 +10,8 @@ scripts/bench_chart.py      renders `just bench` speed/memory charts from hyperf
 AGENTS.md                   repo rules (CLAUDE.md → AGENTS.md)
 .agent/                     ROUTING.md, ARCHITECTURE.md
 README.md, CHANGELOG.md     user docs; Keep a Changelog
-docs/screenshot.png         README screenshot
+docs/screenshot.webp        README screenshot
+docs/bench.webp             README benchmark image
 implementations/<impl>/     AGENTS.md, justfile, .gitignore, sources and tests
 ```
 

@@ -22,7 +22,7 @@ This repository holds several implementations of the same tool and a launcher th
 | Fortran        | `psmem_fortran` | [`implementations/fortran`](implementations/fortran) |
 | Ada            | `psmem_ada`   | [`implementations/ada`](implementations/ada) |
 
-![psmem output](docs/screenshot.png)
+![psmem output](docs/screenshot.webp)
 
 ## Install
 
@@ -109,6 +109,12 @@ To run an implementation from source, `just run zig` at the repository root runs
 
 Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 
+### Benchmarks
+
+`just bench` at the repository root runs the installed `psmem_*` binaries under hyperfine and prints CPU wall time and peak memory for each:
+
+![just bench output](docs/bench.webp)
+
 ## Project layout
 
 ```
@@ -128,7 +134,8 @@ implementations/cpp/     C++ implementation (psmem_cpp)
 implementations/fortran/ Fortran implementation (psmem_fortran)
 implementations/ada/     Ada implementation (psmem_ada)
 justfile                 prompts for an implementation and runs its `run` recipe
-docs/screenshot.png      screenshot used above
+docs/screenshot.webp     screenshot used above
+docs/bench.webp          `just bench` output used in Development
 CHANGELOG.md             launcher and repository changes
 ```
 
