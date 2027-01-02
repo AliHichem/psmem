@@ -74,8 +74,9 @@ bench:
     fi
     exit "$rc"
 
-# Run an implementation; prompts when no name is given (`just run zig`)
-run impl="":
+# Run an implementation; prompts when no name is given (`just run zig`).
+# Extra arguments go to the implementation (`just run rust --tui`).
+run impl="" *args:
     #!/usr/bin/env sh
     set -eu
     choice="{{impl}}"
@@ -113,4 +114,4 @@ run impl="":
         13|ada) impl=ada ;;
         *) echo "invalid choice: $choice" >&2; exit 1 ;;
     esac
-    exec just --justfile "implementations/$impl/justfile" --working-directory "implementations/$impl" run
+    exec just --justfile "implementations/$impl/justfile" --working-directory "implementations/$impl" run {{args}}

@@ -1,5 +1,7 @@
 set shell := ["sh", "-eu", "-c"]
 
-# Run psmem_go from source
-run:
-    go run .
+# Build psmem_go from source and run it with the given arguments
+run *args:
+    mkdir -p build
+    go build -o build/psmem_go .
+    build/psmem_go {{args}}

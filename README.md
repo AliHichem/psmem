@@ -105,7 +105,7 @@ Each implementation builds and tests on its own:
 - Fortran, from `implementations/fortran`: `just test`
 - Ada, from `implementations/ada`: `just test`
 
-To run an implementation from source, `just run zig` at the repository root runs the named one (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, `mojo`, `asm`, `cpp`, `fortran`, or `ada`); with no name it prompts. Each implementation also has its own `just run` in its directory.
+To run an implementation from source, `just run zig` at the repository root builds the named implementation's local (dev) binary and runs it (`go`, `rust`, `zig`, `nim`, `blood`, `c`, `odin`, `d`, `mojo`, `asm`, `cpp`, `fortran`, or `ada`); with no name it prompts. Extra arguments are forwarded to the implementation, so `just run rust --tui` and `just run rust --help` work. Each implementation also has its own `just run` in its directory, taking the same extra arguments.
 
 Each implementation has its own version number. The launcher has a separate one, set in the `PSMEM_VERSION` line of `psmem`.
 

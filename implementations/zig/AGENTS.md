@@ -24,7 +24,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 - Vanished process (between listing and reading) = no address space, not skipped.
 - `-p` is ASCII case-insensitive; Rust uses Unicode lowercasing.
 - Pretty mode approximates comfy-table and owo-colors. Plain mode is the byte-exact target.
-- `zig build run` does not forward args (Zig 0.17 removed `b.args`). Run `zig-out/bin/psmem_zig` for flags.
+- `zig build run` does not forward args (Zig 0.17 removed `b.args`), so the `run` recipe builds and executes `zig-out/bin/psmem_zig` directly with `{{args}}`.
 
 ## Checks
 

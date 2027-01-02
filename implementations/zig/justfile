@@ -1,5 +1,6 @@
 set shell := ["sh", "-eu", "-c"]
 
-# Run psmem_zig from source (ReleaseSafe build)
-run:
-    zig build run -Doptimize=ReleaseSafe
+# Build psmem_zig from source (dev build result in zig-out/) and run it with the given arguments
+run *args:
+    zig build
+    zig-out/bin/psmem_zig {{args}}

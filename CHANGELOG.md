@@ -6,6 +6,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `just run [impl] [args...]` forwards extra arguments to the implementation (for example `just run rust --tui`), and every implementation's `run` recipe now builds its local dev binary and executes it directly: Rust and Zig dropped their release/`zig build run` forms (debug/profile-default builds, which also removes the Zig `b.args` forwarding limitation), Go builds to `build/psmem_go` instead of `go run`, Assembly gained a `run` recipe, and Blood dropped `--release`.
+
 ## [0.7.0] - 2026-12-30
 
 The launcher advances to `0.7.0`; implementation versions are independent

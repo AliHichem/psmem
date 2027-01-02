@@ -5,7 +5,7 @@
 ```
 psmem                       launcher (sh)
 install.sh                  installer (sh)
-justfile                    `just run [impl]`, `just bench` (hyperfine over installed `psmem_*` on PATH + bar charts via scripts/bench_chart.py)
+justfile                    `just run [impl] [args...]` (builds the impl's local dev binary and forwards args), `just bench` (hyperfine over installed `psmem_*` on PATH + bar charts via scripts/bench_chart.py)
 scripts/bench_chart.py      renders `just bench` speed/memory charts from hyperfine JSON (python3 stdlib)
 AGENTS.md                   repo rules (CLAUDE.md → AGENTS.md)
 .agent/                     ROUTING.md, ARCHITECTURE.md
