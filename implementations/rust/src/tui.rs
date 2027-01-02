@@ -1,8 +1,10 @@
 //! Interactive terminal UI: the same table as static mode, redrawn on each
 //! scan. Reuses `render` verbatim (ANSI converted to ratatui text), so the
 //! two displays cannot drift. `q`/Esc/Ctrl-C quits; `/` opens a search
-//! prompt that filters by program name live. The refresh interval comes
-//! from the caller (config file, CLI flag, or default).
+//! prompt in the bottom status line that filters by program name live,
+//! with matched text in program names highlighted. The
+//! refresh interval comes from the caller (config file, CLI flag, or
+//! default).
 
 use std::error::Error;
 use std::io::{self, IsTerminal};
@@ -11,6 +13,8 @@ use std::time::{Duration, Instant};
 use ansi_to_tui::IntoText;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use crate::collect::{Report, Sort};
@@ -91,9 +95,12 @@ where
             );
             // ansi-to-tui only fails on malformed escape sequences; our own
             // renderer emits well-formed ones. Fall back to plain text.
-            let text = text.into_text().unwrap_or_else(|_| text.as_str().into());
+            let mut text = text.into_text().unwrap_or_else(|_| text.as_str().into());
+            if !query.is_empty() {
+                text = highlight_matches(text, &query, view.pretty);
+            }
             frame.render_widget(Paragraph::new(text), chunks[0]);
-            let line = status_line(mode, &query, status);
+            let line = status_line(mode, &query, shown.programs.len(), status);
             frame.render_widget(Paragraph::new(status_text(&shown, &line)), chunks[1]);
         })?;
 
@@ -139,12 +146,95 @@ fn visible(report: &Report, query: &str) -> Report {
     }
 }
 
-fn status_line(mode: Mode, query: &str, status: &str) -> String {
+fn status_line(mode: Mode, query: &str, matches: usize, status: &str) -> String {
     match mode {
-        Mode::Search => format!("/{query}▌  [enter] done  [esc] clear"),
+        // Plain prompt in the status line; only row matches are colored.
+        Mode::Search => {
+            let noun = if matches == 1 { "match" } else { "matches" };
+            format!("/{query}▌  {matches} {noun}  [enter] done  [esc] clear")
+        }
         Mode::Normal if query.is_empty() => format!("{status}  [/] search"),
         Mode::Normal => format!("{status}  [/] search  filter: /{query}"),
     }
+}
+
+/// Style for the query and matched text: yellow bold in pretty mode,
+/// reversed video when color is off (NO_COLOR / pipe-style rendering).
+fn highlight_style(pretty: bool) -> Style {
+    if pretty {
+        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().add_modifier(Modifier::REVERSED)
+    }
+}
+
+/// Highlights the first case-insensitive occurrence of `query` in each
+/// table row line (title/header lines and the bottom border are skipped),
+/// preserving the styles `render` already put on the text.
+fn highlight_matches<'a>(text: Text<'a>, query: &str, pretty: bool) -> Text<'a> {
+    let mut text = text;
+    if query.is_empty() {
+        return text;
+    }
+    let style = highlight_style(pretty);
+    // Pretty render: 3-line title box + border/header/separator, rows from
+    // line 6, bottom border last. Plain: title + header, rows from line 2.
+    let (start, end) = if pretty {
+        (6, text.height().saturating_sub(1))
+    } else {
+        (2, text.height())
+    };
+    let needle: Vec<char> = query.chars().collect();
+    for line in text.lines.iter_mut().take(end).skip(start) {
+        if let Some((from, to)) = find_match(line, &needle) {
+            highlight_span_range(line, from, to, style);
+        }
+    }
+    text
+}
+
+/// Byte range of the first case-insensitive match of `needle` in the
+/// line's concatenated span contents.
+fn find_match(line: &Line<'_>, needle: &[char]) -> Option<(usize, usize)> {
+    let concat: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+    let chars: Vec<(usize, char)> = concat.char_indices().collect();
+    let hit = chars.windows(needle.len()).position(|w| {
+        w.iter()
+            .zip(needle)
+            .all(|((_, c), n)| c.to_lowercase().eq(n.to_lowercase()))
+    })?;
+    let from = chars[hit].0;
+    let to = chars.get(hit + needle.len()).map_or(concat.len(), |(b, _)| *b);
+    Some((from, to))
+}
+
+/// Restyles the byte range `[from, to)` of a line with `style`, splitting
+/// spans at the range boundaries.
+fn highlight_span_range(line: &mut Line<'_>, from: usize, to: usize, style: Style) {
+    let mut out: Vec<Span<'static>> = Vec::with_capacity(line.spans.len() + 2);
+    let mut offset = 0usize;
+    for span in line.spans.drain(..) {
+        let len = span.content.len();
+        let span_end = offset + len;
+        let piece = |r: std::ops::Range<usize>| {
+            Span::styled(span.content[r].to_string(), span.style)
+        };
+        if to <= offset || from >= span_end {
+            out.push(Span::styled(span.content.into_owned(), span.style));
+        } else {
+            if from > offset {
+                out.push(piece(0..from - offset));
+            }
+            let m_from = from.max(offset) - offset;
+            let m_to = to.min(span_end) - offset;
+            out.push(Span::styled(span.content[m_from..m_to].to_string(), span.style.patch(style)));
+            if to < span_end {
+                out.push(piece(to - offset..len));
+            }
+        }
+        offset = span_end;
+    }
+    line.spans = out;
 }
 
 fn status_text(report: &Report, status: &str) -> String {
@@ -290,15 +380,75 @@ mod tests {
 
     #[test]
     fn status_line_shows_mode_and_query() {
-        assert_eq!(status_line(Mode::Normal, "", HINT), "[q] quit  [/] search");
+        assert_eq!(status_line(Mode::Normal, "", 0, HINT), "[q] quit  [/] search");
         assert_eq!(
-            status_line(Mode::Normal, "fire", HINT),
+            status_line(Mode::Normal, "fire", 2, HINT),
             "[q] quit  [/] search  filter: /fire"
         );
         assert_eq!(
-            status_line(Mode::Search, "fire", HINT),
-            "/fire▌  [enter] done  [esc] clear"
+            status_line(Mode::Search, "fire", 1, HINT),
+            "/fire▌  1 match  [enter] done  [esc] clear"
         );
+        assert_eq!(
+            status_line(Mode::Search, "fire", 3, HINT),
+            "/fire▌  3 matches  [enter] done  [esc] clear"
+        );
+    }
+
+    fn text_of<'a>(lines: Vec<&'a str>) -> Text<'a> {
+        Text::from(lines.into_iter().map(Line::from).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn highlight_matches_marks_query_in_rows_only() {
+        // Pretty layout: title box (3), border/header/separator (3), rows,
+        // bottom border. The header must stay untouched even when the
+        // query matches its text.
+        let text = text_of(vec![
+            "3 programs in title",
+            "┌───┐",
+            "│ x │",
+            "└───┘",
+            "┌ Prog ram ┐",
+            "│ PROGRAM  │",
+            "├──────────┤",
+            "│ firefox  │",
+            "│ sh       │",
+            "└──────────┘",
+        ]);
+        let out = highlight_matches(text, "FIRE", true);
+        let row = &out.lines[7];
+        let marked: Vec<_> = row
+            .spans
+            .iter()
+            .filter(|s| s.style.fg == Some(Color::Yellow))
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert_eq!(marked, ["fire"], "{row:?}");
+        // Header (line 5) and the non-matching row keep their plain style.
+        assert!(out.lines[5].spans.iter().all(|s| s.style.fg != Some(Color::Yellow)));
+        assert!(out.lines[8].spans.iter().all(|s| s.style.fg != Some(Color::Yellow)));
+
+        // A match spanning several spans is split across all of them.
+        let split = Text::from(vec![
+            Line::from(vec![Span::raw("title")]),
+            Line::from(vec![Span::raw("PROGRAM")]),
+            Line::from(vec![Span::raw("│ fire"), Span::raw("fox │")]),
+        ]);
+        let out = highlight_matches(split, "firefox", false);
+        let marked: Vec<_> = out.lines[2]
+            .spans
+            .iter()
+            .filter(|s| s.style.add_modifier.contains(Modifier::REVERSED))
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert_eq!(marked, ["fire", "fox"]);
+    }
+
+    #[test]
+    fn highlight_with_empty_query_is_identity() {
+        let text = text_of(vec!["a", "b", "firefox"]);
+        assert_eq!(highlight_matches(text.clone(), "", true), text);
     }
 
     #[test]

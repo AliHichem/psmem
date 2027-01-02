@@ -82,7 +82,7 @@ filter = "firefox"         # default for -p
 sort = "name"              # presentation order: memory (default), name, or procs
 ```
 
-In the TUI, `/` opens a search prompt that filters by program name as you type (on top of any `-p`/config filter); Enter keeps the filter, Esc clears it, and Backspace edits it. `top_n`, `filter`, and `sort` apply in every mode; `refresh_interval_secs` only affects the TUI. The top N are always selected by memory — `sort` only reorders the rows shown (in the table, name order reads top to bottom while memory/procs list smallest first as before). CLI flags override the file when given (`-n`, `-p`, `--sort ORDER`, and `-tui --refresh-interval 5`); `-p ""` clears a configured filter. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing.
+In the TUI, `/` opens a search prompt in the bottom status line that filters by program name as you type (on top of any `-p`/config filter), highlighting the matched text in the program names; Enter keeps the filter, Esc clears it, and Backspace edits it. `top_n`, `filter`, and `sort` apply in every mode; `refresh_interval_secs` only affects the TUI. The top N are always selected by memory — `sort` only reorders the rows shown (in the table, name order reads top to bottom while memory/procs list smallest first as before). CLI flags override the file when given (`-n`, `-p`, `--sort ORDER`, and `-tui --refresh-interval 5`); `-p ""` clears a configured filter. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing.
 
 Launcher commands:
 
