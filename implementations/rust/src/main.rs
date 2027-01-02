@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use clap::Parser;
 
-use collect::Report;
+use collect::{Report, Sort};
 
 const PROC_ROOT: &str = "/proc";
 const FALLBACK_WIDTH: usize = 80;
@@ -26,9 +26,9 @@ const FALLBACK_WIDTH: usize = 80;
 #[derive(Parser)]
 #[command(name = "psmem_rust", version, about)]
 struct Cli {
-    /// Show the top N programs (0 shows all).
-    #[arg(short = 'n', default_value_t = 50, allow_negative_numbers = true)]
-    top: i64,
+    /// Show the top N programs (0 shows all; default from config, else 50).
+    #[arg(short = 'n', value_name = "N", allow_negative_numbers = true)]
+    top: Option<i64>,
 
     /// Only programs whose name contains NAME (case-insensitive).
     #[arg(short = 'p', value_name = "NAME")]
@@ -47,6 +47,10 @@ struct Cli {
     /// in the config file.
     #[arg(long = "refresh-interval", value_name = "SECS", requires = "tui", value_parser = config::parse_interval_secs)]
     refresh_interval: Option<Duration>,
+
+    /// Presentation order (overrides `sort` in the config file).
+    #[arg(long = "sort", value_name = "ORDER", value_parser = Sort::parse)]
+    sort: Option<Sort>,
 }
 
 fn main() {
@@ -59,21 +63,26 @@ fn main() {
 fn run() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse_from(rewrite_tui_arg());
 
-    // Negative N means "all", the same as 0, as in the Go version.
-    let top = usize::try_from(cli.top).unwrap_or(0);
+    // Config supplies defaults; CLI flags override it. Negative N means
+    // "all", the same as 0, as in the Go version. Only the Rust impl reads
+    // the config file, in every mode.
+    let cfg = config::load()?;
+    let top = cfg.resolve_top(cli.top);
+    let sort = cfg.resolve_sort(cli.sort);
+    let filter = cfg.resolve_filter(cli.filter);
 
     if cli.tui {
         let pretty = !no_color();
-        let interval = config::load()?.resolve(cli.refresh_interval);
-        return tui::run(top, pretty, interval, || load(cli.filter.as_deref()));
+        let interval = cfg.resolve(cli.refresh_interval);
+        return tui::run(top, pretty, interval, sort, || load(filter.as_deref()));
     }
 
-    let rep = load(cli.filter.as_deref())?;
+    let rep = load(filter.as_deref())?;
 
     let output = if cli.json {
-        format!("{}\n", json::render(&rep, top)?)
+        format!("{}\n", json::render(&rep, top, sort)?)
     } else {
-        table_output(&rep, top)
+        table_output(&rep, top, sort)
     };
 
     // A closed pipe (e.g. `psmem_rust | head`) is not an error for a reader that
@@ -112,10 +121,10 @@ fn rewrite_tui_arg() -> Vec<std::ffi::OsString> {
         .collect()
 }
 
-fn table_output(rep: &Report, top: usize) -> String {
+fn table_output(rep: &Report, top: usize, sort: Sort) -> String {
     let pretty = io::IsTerminal::is_terminal(&io::stdout()) && !no_color();
     let width = term::stdout_width().unwrap_or(FALLBACK_WIDTH);
-    let opt = render::Options { top, width, pretty };
+    let opt = render::Options { top, width, pretty, sort };
 
     let mut out = format!("{}\n", render::render(rep, &opt));
     if let Some(note) = render::footer(rep).filter(|_| !is_root()) {

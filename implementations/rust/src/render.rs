@@ -7,7 +7,7 @@ use comfy_table::{
 };
 use owo_colors::{AnsiColors, OwoColorize};
 
-use crate::collect::Report;
+use crate::collect::{Report, Sort};
 
 const NAME_CAP: usize = 32; // longest program name shown before truncation
 const BAR_MIN: usize = 10;
@@ -34,6 +34,8 @@ pub struct Options {
     pub width: usize,
     /// Color and rounded borders; false yields a plain, border-free layout.
     pub pretty: bool,
+    /// Presentation order of the selected rows.
+    pub sort: Sort,
 }
 
 /// Share band: green below 10%, yellow up to 25%, red above.
@@ -120,8 +122,13 @@ pub fn render(rep: &Report, opt: &Options) -> String {
         .collect::<Vec<_>>();
     table.set_header(header);
 
-    // Largest first in the scan; the table lists smallest first, largest last.
-    for p in shown.iter().rev() {
+    // Memory/procs order is descending, so the table lists those smallest
+    // first, largest last; name order already reads top to bottom.
+    let mut ordered = opt.sort.order(shown);
+    if opt.sort != Sort::Name {
+        ordered.reverse();
+    }
+    for p in &ordered {
         let share = rep.share(p);
         let level = Level::of(share);
         let pct = format!("{share:>5.1}%");
@@ -267,11 +274,51 @@ mod tests {
             total_kb: 4096,
             skipped: 0,
         };
-        let out = render(&rep, &Options { top: 0, width: 80, pretty: false });
+        let out = render(&rep, &Options { top: 0, width: 80, pretty: false, sort: Sort::Memory });
         let mut lines = out.lines();
         assert_eq!(lines.next(), Some("1 program · 2.0 MiB used · 4.0 MiB total"));
         assert!(lines.next().is_some_and(|h| h.contains("PROGRAM") && h.contains("USE%")));
         assert!(lines.next().is_some_and(|r| r.contains("opera") && r.contains("100.0%")));
         assert_eq!(footer(&rep), None);
+    }
+
+    fn rows_in_order(out: &str) -> Vec<&str> {
+        out.lines()
+            .filter(|l| l.contains("KiB") || l.contains("MiB"))
+            .skip(1) // title line also carries a size
+            .filter_map(|l| l.split_whitespace().next())
+            .collect()
+    }
+
+    #[test]
+    fn name_sort_lists_alphabetically_top_to_bottom() {
+        let rep = Report {
+            programs: vec![
+                Program { name: "gamma".into(), procs: 1, pss_kb: 900 },
+                Program { name: "beta".into(), procs: 1, pss_kb: 100 },
+                Program { name: "Alpha".into(), procs: 1, pss_kb: 500 },
+            ],
+            used_kb: 1500,
+            total_kb: 4096,
+            skipped: 0,
+        };
+        let out = render(&rep, &Options { top: 0, width: 80, pretty: false, sort: Sort::Name });
+        assert_eq!(rows_in_order(&out), ["Alpha", "beta", "gamma"]);
+    }
+
+    #[test]
+    fn memory_sort_keeps_largest_last() {
+        let rep = Report {
+            programs: vec![
+                Program { name: "gamma".into(), procs: 1, pss_kb: 900 },
+                Program { name: "beta".into(), procs: 1, pss_kb: 100 },
+                Program { name: "Alpha".into(), procs: 1, pss_kb: 500 },
+            ],
+            used_kb: 1500,
+            total_kb: 4096,
+            skipped: 0,
+        };
+        let out = render(&rep, &Options { top: 0, width: 80, pretty: false, sort: Sort::Memory });
+        assert_eq!(rows_in_order(&out), ["beta", "Alpha", "gamma"]);
     }
 }

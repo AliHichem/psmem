@@ -1,9 +1,9 @@
-//! User configuration, currently only the TUI refresh interval.
+//! User configuration: defaults for the Rust implementation.
 //!
 //! Read from `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/config.toml` — the
-//! same directory the launcher keeps its `impl` default in. Consulted only
-//! in TUI mode; static and JSON output never read it. A missing file means
-//! defaults; a malformed one is an error, never silently ignored.
+//! same directory the launcher keeps its `impl` default in. A missing file
+//! means defaults; a malformed one is an error, never silently ignored.
+//! CLI flags override every key here.
 
 use std::env;
 use std::error::Error;
@@ -16,24 +16,52 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-pub const DEFAULT_REFRESH: Duration = Duration::from_secs(2);
+use crate::collect::Sort;
 
-/// Validated configuration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub const DEFAULT_REFRESH: Duration = Duration::from_secs(2);
+pub const DEFAULT_TOP: i64 = 50;
+
+/// Validated configuration. `None` keys mean "no config default; the
+/// built-in default applies".
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub refresh_interval: Duration,
+    pub top_n: Option<i64>,
+    pub filter: Option<String>,
+    pub sort: Sort,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { refresh_interval: DEFAULT_REFRESH }
+        Self {
+            refresh_interval: DEFAULT_REFRESH,
+            top_n: None,
+            filter: None,
+            sort: Sort::Memory,
+        }
     }
 }
 
 impl Config {
     /// CLI flag wins over the config file.
-    pub fn resolve(self, cli: Option<Duration>) -> Duration {
+    pub fn resolve(&self, cli: Option<Duration>) -> Duration {
         cli.unwrap_or(self.refresh_interval)
+    }
+
+    /// CLI `-n` wins over `top_n`; final fallback is 50. Negative means
+    /// all, as on the CLI, converted to the renderer's 0 for "all".
+    pub fn resolve_top(&self, cli: Option<i64>) -> usize {
+        usize::try_from(cli.or(self.top_n).unwrap_or(DEFAULT_TOP)).unwrap_or(0)
+    }
+
+    /// CLI `-p` wins over `filter`; an empty filter filters nothing.
+    pub fn resolve_filter(&self, cli: Option<String>) -> Option<String> {
+        cli.or_else(|| self.filter.clone()).filter(|s| !s.is_empty())
+    }
+
+    /// CLI `--sort` wins over `sort`.
+    pub fn resolve_sort(&self, cli: Option<Sort>) -> Sort {
+        cli.unwrap_or(self.sort)
     }
 }
 
@@ -70,6 +98,9 @@ impl Error for ConfigError {
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     refresh_interval_secs: Option<f64>,
+    top_n: Option<i64>,
+    filter: Option<String>,
+    sort: Option<String>,
 }
 
 /// Loads the user config, or the defaults when no file exists.
@@ -92,14 +123,18 @@ fn load_from(path: &Path) -> Result<Config, ConfigError> {
 fn parse_with_path(text: &str, path: &Path) -> Result<Config, ConfigError> {
     let raw: RawConfig =
         toml::from_str(text).map_err(|source| ConfigError::Parse { path: path.to_path_buf(), source })?;
+    let invalid = |message: String| ConfigError::Invalid { path: path.to_path_buf(), message };
     let refresh_interval = match raw.refresh_interval_secs {
-        Some(secs) => validate_interval(secs).map_err(|message| ConfigError::Invalid {
-            path: path.to_path_buf(),
-            message,
-        })?,
+        Some(secs) => validate_interval(secs).map_err(invalid)?,
         None => DEFAULT_REFRESH,
     };
-    Ok(Config { refresh_interval })
+    let sort = match raw.sort.as_deref() {
+        Some(s) => Sort::parse(s).map_err(invalid)?,
+        None => Sort::Memory,
+    };
+    // An empty filter filters nothing, matching `-p ""` on the CLI.
+    let filter = raw.filter.filter(|s| !s.is_empty());
+    Ok(Config { refresh_interval, top_n: raw.top_n, filter, sort })
 }
 
 #[cfg(test)]
@@ -154,8 +189,45 @@ mod tests {
     fn defaults_without_keys() {
         let cfg = parse("").unwrap();
         assert_eq!(cfg.refresh_interval, DEFAULT_REFRESH);
+        assert_eq!(cfg.top_n, None);
+        assert_eq!(cfg.filter, None);
+        assert_eq!(cfg.sort, Sort::Memory);
+        assert_eq!(cfg.resolve_top(None), 50);
         let cfg = parse("# only a comment\n").unwrap();
         assert_eq!(cfg.refresh_interval, DEFAULT_REFRESH);
+    }
+
+    #[test]
+    fn reads_top_filter_and_sort() {
+        let cfg = parse("top_n = 10\nfilter = \"firefox\"\nsort = \"name\"\n").unwrap();
+        assert_eq!(cfg.top_n, Some(10));
+        assert_eq!(cfg.filter.as_deref(), Some("firefox"));
+        assert_eq!(cfg.sort, Sort::Name);
+        assert_eq!(cfg.resolve_top(None), 10);
+        // Negative top_n means all, like the CLI.
+        let cfg = parse("top_n = -1\n").unwrap();
+        assert_eq!(cfg.resolve_top(None), 0);
+        // Empty filter filters nothing.
+        let cfg = parse("filter = \"\"\n").unwrap();
+        assert_eq!(cfg.filter, None);
+    }
+
+    #[test]
+    fn rejects_unknown_sort_value() {
+        assert!(matches!(parse("sort = \"size\"\n"), Err(ConfigError::Invalid { .. })));
+        assert!(matches!(parse("sort = \"Name\"\n"), Err(ConfigError::Invalid { .. })));
+    }
+
+    #[test]
+    fn cli_wins_for_top_filter_and_sort() {
+        let cfg = parse("top_n = 10\nfilter = \"firefox\"\nsort = \"name\"\n").unwrap();
+        assert_eq!(cfg.resolve_top(Some(3)), 3);
+        assert_eq!(cfg.resolve_top(Some(0)), 0);
+        assert_eq!(cfg.resolve_filter(Some("sh".into())).as_deref(), Some("sh"));
+        assert_eq!(cfg.resolve_filter(None).as_deref(), Some("firefox"));
+        assert_eq!(cfg.resolve_filter(Some(String::new())), None);
+        assert_eq!(cfg.resolve_sort(Some(Sort::Procs)), Sort::Procs);
+        assert_eq!(cfg.resolve_sort(None), Sort::Name);
     }
 
     #[test]

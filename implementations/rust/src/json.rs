@@ -4,7 +4,7 @@
 use serde::Serialize;
 use serde_json::value::RawValue;
 
-use crate::collect::Report;
+use crate::collect::{Report, Sort};
 
 #[derive(Serialize)]
 struct JsonReport<'a> {
@@ -23,11 +23,12 @@ struct JsonProgram<'a> {
     share_percent: Box<RawValue>,
 }
 
-/// Pretty-printed report whose `programs` are limited to `top` (0 = all).
-/// `program_count` counts every program in `rep`, not just the ones shown.
-pub fn render(rep: &Report, top: usize) -> serde_json::Result<String> {
-    let programs = rep
-        .top(top)
+/// Pretty-printed report whose `programs` are limited to `top` (0 = all) and
+/// listed in `sort` order. `program_count` counts every program in `rep`,
+/// not just the ones shown.
+pub fn render(rep: &Report, top: usize, sort: Sort) -> serde_json::Result<String> {
+    let ordered = sort.order(rep.top(top));
+    let programs = ordered
         .iter()
         .map(|p| {
             Ok(JsonProgram {
@@ -71,5 +72,37 @@ mod tests {
         assert_eq!(text(100.0), "100");
         assert_eq!(text(31.25), "31.25");
         assert_eq!(text(1e-7), "1e-7");
+    }
+
+    #[test]
+    fn programs_follow_the_requested_sort() {
+        use crate::collect::Program;
+
+        let rep = Report {
+            programs: vec![
+                Program { name: "gamma".into(), procs: 1, pss_kb: 900 },
+                Program { name: "beta".into(), procs: 4, pss_kb: 100 },
+                Program { name: "Alpha".into(), procs: 2, pss_kb: 500 },
+            ],
+            used_kb: 1500,
+            total_kb: 4096,
+            skipped: 0,
+        };
+        // Order is asserted by position, not membership.
+        let positions = |sort: Sort| {
+            let out = render(&rep, 0, sort).unwrap();
+            ["Alpha", "beta", "gamma"]
+                .iter()
+                .map(|n| out.find(&format!("\"name\": \"{n}\"")).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let by_name = positions(Sort::Name);
+        assert!(by_name[0] < by_name[1] && by_name[1] < by_name[2], "{by_name:?}");
+        let by_procs = positions(Sort::Procs);
+        // beta (4 procs) before Alpha (2) before gamma (1).
+        assert!(by_procs[1] < by_procs[0] && by_procs[0] < by_procs[2], "{by_procs:?}");
+        // Default is unchanged: memory descending, as in the Go output.
+        let by_memory = positions(Sort::Memory);
+        assert!(by_memory[2] < by_memory[0] && by_memory[0] < by_memory[1], "{by_memory:?}");
     }
 }

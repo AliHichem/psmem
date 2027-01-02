@@ -12,15 +12,29 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifier
 use ratatui::layout::{Constraint, Layout};
 use ratatui::widgets::Paragraph;
 
-use crate::collect::Report;
+use crate::collect::{Report, Sort};
 use crate::render;
 
 const POLL: Duration = Duration::from_millis(200);
 const HINT: &str = "[q] quit";
 
+/// How the table is drawn and how often it rescans.
+struct View {
+    top: usize,
+    pretty: bool,
+    refresh: Duration,
+    sort: Sort,
+}
+
 /// Runs the TUI until quit. `load` performs one scan (+ filter); it is called
 /// once before the alternate screen is entered, then on every refresh.
-pub fn run<F>(top: usize, pretty: bool, refresh: Duration, load: F) -> Result<(), Box<dyn Error>>
+pub fn run<F>(
+    top: usize,
+    pretty: bool,
+    refresh: Duration,
+    sort: Sort,
+    load: F,
+) -> Result<(), Box<dyn Error>>
 where
     F: Fn() -> Result<Report, Box<dyn Error>>,
 {
@@ -31,19 +45,18 @@ where
     let mut report = load()?;
     let mut status = String::from(HINT);
 
+    let view = View { top, pretty, refresh, sort };
     let mut terminal = ratatui::init();
-    let result = event_loop(&mut terminal, &mut report, &mut status, top, pretty, refresh, &load);
+    let result = event_loop(&mut terminal, &view, &mut report, &mut status, &load);
     ratatui::restore();
     result
 }
 
 fn event_loop<F>(
     terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<io::Stdout>>,
+    view: &View,
     report: &mut Report,
     status: &mut String,
-    top: usize,
-    pretty: bool,
-    refresh: Duration,
     load: &F,
 ) -> Result<(), Box<dyn Error>>
 where
@@ -54,10 +67,15 @@ where
         terminal.draw(|frame| {
             let chunks = Layout::vertical([Constraint::Min(0), Constraint::Length(1)])
                 .split(frame.area());
-            let rows_top = effective_top(top, chunks[0].height, pretty);
+            let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
             let text = render::render(
                 report,
-                &render::Options { top: rows_top, width: chunks[0].width as usize, pretty },
+                &render::Options {
+                    top: rows_top,
+                    width: chunks[0].width as usize,
+                    pretty: view.pretty,
+                    sort: view.sort,
+                },
             );
             // ansi-to-tui only fails on malformed escape sequences; our own
             // renderer emits well-formed ones. Fall back to plain text.
@@ -73,7 +91,7 @@ where
             continue; // other keys: redraw below, no state to change yet
         }
 
-        if last_refresh.elapsed() >= refresh {
+        if last_refresh.elapsed() >= view.refresh {
             match load() {
                 Ok(fresh) => {
                     *report = fresh;

@@ -73,13 +73,16 @@ psmem --json          # machine-readable output
 psmem -tui            # interactive TUI, q quits (Rust implementation only, for now)
 ```
 
-The TUI's refresh interval (default 2 seconds) can be set in `${XDG_CONFIG_HOME:-~/.config}/psmem/config.toml`:
+Defaults can be set in `${XDG_CONFIG_HOME:-~/.config}/psmem/config.toml` (Rust implementation only — the other implementations ignore this file):
 
 ```toml
-refresh_interval_secs = 5
+refresh_interval_secs = 5  # TUI refresh interval, default 2
+top_n = 10                 # default for -n (0 or negative shows all)
+filter = "firefox"         # default for -p
+sort = "name"              # presentation order: memory (default), name, or procs
 ```
 
-or per run with `psmem -tui --refresh-interval 5`. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing. Only the Rust implementation reads this file, and only in TUI mode.
+`top_n`, `filter`, and `sort` apply in every mode; `refresh_interval_secs` only affects the TUI. The top N are always selected by memory — `sort` only reorders the rows shown (in the table, name order reads top to bottom while memory/procs list smallest first as before). CLI flags override the file when given (`-n`, `-p`, `--sort ORDER`, and `-tui --refresh-interval 5`); `-p ""` clears a configured filter. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing.
 
 Launcher commands:
 

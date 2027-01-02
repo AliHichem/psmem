@@ -32,6 +32,48 @@ pub struct Report {
     pub skipped: usize,
 }
 
+/// Presentation order. Selection (filter, top N) always happens by memory
+/// first; this only reorders what is shown. `Memory` is the scan order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sort {
+    #[default]
+    Memory,
+    Name,
+    Procs,
+}
+
+impl Sort {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "memory" => Ok(Self::Memory),
+            "name" => Ok(Self::Name),
+            "procs" => Ok(Self::Procs),
+            other => Err(format!("unknown sort {other:?} (expected memory, name, or procs)")),
+        }
+    }
+
+    /// `programs` in presentation order: memory/procs descending (ties by
+    /// memory descending, then name), name ascending case-insensitively.
+    pub fn order(&self, programs: &[Program]) -> Vec<Program> {
+        let mut out = programs.to_vec();
+        match self {
+            Self::Memory => {
+                out.sort_by(|a, b| b.pss_kb.cmp(&a.pss_kb).then_with(|| a.name.cmp(&b.name)))
+            }
+            Self::Procs => out.sort_by(|a, b| {
+                b.procs
+                    .cmp(&a.procs)
+                    .then_with(|| b.pss_kb.cmp(&a.pss_kb))
+                    .then_with(|| a.name.cmp(&b.name))
+            }),
+            Self::Name => out.sort_by(|a, b| {
+                a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name))
+            }),
+        }
+        out
+    }
+}
+
 /// Failure to read or parse the global files. Per-process failures never
 /// reach this type; they are counted in `Report::skipped`.
 #[derive(Debug)]
@@ -369,6 +411,28 @@ mod tests {
         assert_eq!(parallel, serial);
         assert_eq!(serial.skipped, 1);
         assert_eq!(serial.programs.iter().map(|p| p.procs).sum::<usize>(), 40);
+    }
+
+    #[test]
+    fn sort_orders_by_each_key_with_stable_ties() {
+        let programs = vec![
+            Program { name: "beta".into(), procs: 2, pss_kb: 300 },
+            Program { name: "Alpha".into(), procs: 5, pss_kb: 100 },
+            Program { name: "gamma".into(), procs: 5, pss_kb: 900 },
+            Program { name: "delta".into(), procs: 1, pss_kb: 300 },
+        ];
+        let names = |s: Sort| {
+            s.order(&programs).iter().map(|p| p.name.clone()).collect::<Vec<_>>()
+        };
+        // Memory: PSS descending, name breaks the 300 tie.
+        assert_eq!(names(Sort::Memory), ["gamma", "beta", "delta", "Alpha"]);
+        // Procs: count descending, then PSS descending breaks the 5 tie.
+        assert_eq!(names(Sort::Procs), ["gamma", "Alpha", "beta", "delta"]);
+        // Name: case-insensitive ascending.
+        assert_eq!(names(Sort::Name), ["Alpha", "beta", "delta", "gamma"]);
+        assert_eq!(Sort::default(), Sort::Memory);
+        assert_eq!(Sort::parse("procs"), Ok(Sort::Procs));
+        assert!(Sort::parse("size").is_err());
     }
 
     #[test]
