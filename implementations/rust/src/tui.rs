@@ -55,6 +55,7 @@ pub fn run<F, G>(
     pretty: bool,
     refresh: Duration,
     sort: Sort,
+    base_filter: Option<&str>,
     load: F,
     load_tree: G,
 ) -> Result<(), Box<dyn Error>>
@@ -71,8 +72,15 @@ where
 
     let view = View { top, pretty, refresh, sort };
     let mut terminal = ratatui::init();
-    let result =
-        event_loop(&mut terminal, &view, &mut report, &mut status, &load, &load_tree);
+    let result = event_loop(
+        &mut terminal,
+        &view,
+        base_filter,
+        &mut report,
+        &mut status,
+        &load,
+        &load_tree,
+    );
     ratatui::restore();
     result
 }
@@ -80,6 +88,7 @@ where
 fn event_loop<F, G>(
     terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<io::Stdout>>,
     view: &View,
+    base_filter: Option<&str>,
     report: &mut Report,
     status: &mut String,
     load: &F,
@@ -108,8 +117,31 @@ where
             let chunks = Layout::vertical([Constraint::Min(0), Constraint::Length(1)])
                 .split(frame.area());
             let shown = visible(report, &query);
+            let flat = if screen == Screen::Tree {
+                flatten(&tree, base_filter.unwrap_or(""), &query)
+            } else {
+                Vec::new()
+            };
+            let matches = if screen == Screen::Tree { flat.len() } else { shown.programs.len() };
             let rendered = if screen == Screen::Tree {
-                String::new()
+                // Same table as the programs view; rows are a scrollable
+                // window of the flattened tree (title/header pinned).
+                let budget = effective_top(0, chunks[0].height, view.pretty);
+                let max_scroll = flat.len().saturating_sub(budget);
+                if scroll > max_scroll {
+                    scroll = max_scroll;
+                }
+                render::render_tree(
+                    &flat,
+                    scroll,
+                    &render::Options {
+                        top: budget,
+                        width: chunks[0].width as usize,
+                        pretty: view.pretty,
+                        sort: view.sort,
+                    },
+                    report.total_kb,
+                )
             } else {
                 let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
                 render::render(
@@ -122,25 +154,10 @@ where
                     },
                 )
             };
-            let flat = if screen == Screen::Tree { flatten(&tree, &query) } else { Vec::new() };
-            let matches = if screen == Screen::Tree { flat.len() } else { shown.programs.len() };
-            let text = if screen == Screen::Tree {
-                let lines: Vec<String> =
-                    flat.iter().map(|(depth, p)| tree_line(*depth, p)).collect();
-                let max_scroll = lines.len().saturating_sub(chunks[0].height as usize);
-                if scroll > max_scroll {
-                    scroll = max_scroll;
-                }
-                let text: Text<'static> = Text::from(
-                    lines[scroll..].iter().map(|l| Line::from(l.clone())).collect::<Vec<_>>(),
-                );
-                highlight_range(text, &query, view.pretty, 0, usize::MAX)
-            } else {
-                // ansi-to-tui only fails on malformed escape sequences; our
-                // own renderer emits well-formed ones. Fall back to plain text.
-                let text = rendered.into_text().unwrap_or_else(|_| rendered.as_str().into());
-                highlight_matches(text, &query, view.pretty)
-            };
+            // ansi-to-tui only fails on malformed escape sequences; our own
+            // renderer emits well-formed ones. Fall back to plain text.
+            let text = rendered.into_text().unwrap_or_else(|_| rendered.as_str().into());
+            let text = highlight_matches(text, &query, view.pretty);
             frame.render_widget(Paragraph::new(text), chunks[0]);
             let line = status_line(mode, &query, matches, status, screen);
             frame.render_widget(Paragraph::new(status_text(&shown, &line)), chunks[1]);
@@ -212,15 +229,20 @@ fn status_line(mode: Mode, query: &str, matches: usize, status: &str, screen: Sc
 /// Depth-first flattening of the process forest: roots and children by
 /// PSS descending. With a query, only matches and their ancestors remain.
 /// Cycles (impossible in a real ppid chain, cheap to guard) still terminate.
-fn flatten<'a>(procs: &'a [Process], query: &str) -> Vec<(usize, &'a Process)> {
+fn flatten<'a>(procs: &'a [Process], base: &str, query: &str) -> Vec<(usize, &'a Process)> {
     let by_pid: HashMap<u32, usize> =
         procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
-    let keep: HashSet<usize> = if query.is_empty() {
+    let keep: HashSet<usize> = if base.is_empty() && query.is_empty() {
         (0..procs.len()).collect()
     } else {
+        let base = base.to_lowercase();
         let needle = query.to_lowercase();
+        let matches = |name: &str| {
+            let name = name.to_lowercase();
+            (base.is_empty() || name.contains(&base)) && (needle.is_empty() || name.contains(&needle))
+        };
         let mut keep = HashSet::new();
-        for (i, _) in procs.iter().enumerate().filter(|(_, p)| p.name.to_lowercase().contains(&needle)) {
+        for (i, _) in procs.iter().enumerate().filter(|(_, p)| matches(&p.name)) {
             let mut cur = Some(i);
             let mut seen = HashSet::new();
             while let Some(idx) = cur.filter(|idx| seen.insert(*idx)) {
@@ -283,11 +305,6 @@ fn walk_tree<'a>(
             walk_tree(kid, depth + 1, procs, children, seen, out);
         }
     }
-}
-
-fn tree_line(depth: usize, p: &Process) -> String {
-    let indent = "  ".repeat(depth.min(16));
-    format!("{indent}{} ({})  {}", p.name, p.pid, render::format_kb(p.pss_kb))
 }
 
 /// Style for the query and matched text: yellow bold in pretty mode,
@@ -536,13 +553,12 @@ mod tests {
             proc(13, 10, "editor", 200),
             proc(99, 77, "orphan", 10),
         ];
-        let flat = flatten(&procs, "");
+        let flat = flatten(&procs, "", "");
         let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
         assert_eq!(
             got,
             [(0, "init"), (1, "db"), (1, "sh"), (2, "firefox"), (2, "editor"), (0, "orphan")]
         );
-        assert_eq!(tree_line(2, &procs[3]), "    firefox (12)  800 KiB");
     }
 
     #[test]
@@ -554,13 +570,17 @@ mod tests {
             proc(12, 10, "firefox", 800),
             proc(13, 12, "content", 300),
         ];
-        let flat = flatten(&procs, "FIRE");
+        let flat = flatten(&procs, "", "FIRE");
         let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
         assert_eq!(got, [(0, "init"), (1, "sh"), (2, "firefox")]);
-        assert!(flatten(&procs, "zzz").is_empty());
+        assert!(flatten(&procs, "", "zzz").is_empty());
+        // The base (-p/config) filter narrows the tree the same way.
+        let flat = flatten(&procs, "content", "");
+        let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
+        assert_eq!(got, [(0, "init"), (1, "sh"), (2, "firefox"), (3, "content")]);
         // A parent cycle must still terminate and keep both nodes.
         let cyclic = vec![proc(1, 2, "a", 10), proc(2, 1, "b", 20)];
-        assert_eq!(flatten(&cyclic, "a").len(), 2);
+        assert_eq!(flatten(&cyclic, "", "a").len(), 2);
     }
 
     #[test]

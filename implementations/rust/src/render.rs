@@ -7,7 +7,7 @@ use comfy_table::{
 };
 use owo_colors::{AnsiColors, OwoColorize};
 
-use crate::collect::{Report, Sort};
+use crate::collect::{Process, Report, Sort};
 
 const NAME_CAP: usize = 32; // longest program name shown before truncation
 const BAR_MIN: usize = 10;
@@ -77,7 +77,7 @@ impl Level {
 /// The full report: a title above the program table.
 pub fn render(rep: &Report, opt: &Options) -> String {
     let shown = rep.top(opt.top);
-    let title = title_text(rep.programs.len(), rep.used_kb, rep.total_kb);
+    let title = title_text(rep.programs.len(), rep.used_kb, rep.total_kb, "program");
 
     let name_w = shown
         .iter()
@@ -146,8 +146,88 @@ pub fn render(rep: &Report, opt: &Options) -> String {
         ]);
     }
 
-    let body = table.to_string();
-    if !opt.pretty {
+    wrap_title(&title, table.to_string(), opt.pretty)
+}
+
+/// The process tree as table rows: one row per process, indented under its
+/// parent in the PROGRAM column, same chrome as `render`. Only the window
+/// starting at `scroll` (at most `opt.top` rows, 0 = all) is drawn; the
+/// title and share scale use the full flattened set.
+pub fn render_tree(flat: &[(usize, &Process)], scroll: usize, opt: &Options, total_kb: u64) -> String {
+    let used_kb: u64 = flat.iter().map(|(_, p)| p.pss_kb).sum();
+    let title = title_text(flat.len(), used_kb, total_kb, "process");
+    let start = scroll.min(flat.len());
+    let end = if opt.top == 0 { flat.len() } else { (start + opt.top).min(flat.len()) };
+    let window = &flat[start..end];
+
+    let displays: Vec<String> = window
+        .iter()
+        .map(|(depth, p)| {
+            let indent = "  ".repeat((*depth).min(16));
+            format!("{indent}{} ({})", truncate(&p.name, NAME_CAP), p.pid)
+        })
+        .collect();
+    let name_w = displays
+        .iter()
+        .map(|d| d.chars().count())
+        .fold("PROGRAM".len(), usize::max);
+    let mem_w = window
+        .iter()
+        .map(|(_, p)| format_kb(p.pss_kb).len())
+        .fold("MEMORY".len(), usize::max);
+    let fixed = name_w
+        + "PROCS".len()
+        + mem_w
+        + PCT_WIDTH
+        + COLUMNS * CELL_PAD
+        + if opt.pretty { BORDER_COLS } else { 0 };
+    let bar_w = opt.width.saturating_sub(fixed).clamp(BAR_MIN, BAR_MAX);
+    let max_pss = flat.iter().map(|(_, p)| p.pss_kb).max().unwrap_or(0).max(1);
+
+    let mut table = Table::new();
+    table.load_style(if opt.pretty {
+        PRETTY_TABLE.with_rounded_corners()
+    } else {
+        NOTHING
+    });
+    let header = ["PROGRAM", "PROCS", "MEMORY", "SHARE", "USE%"]
+        .into_iter()
+        .enumerate()
+        .map(|(col, text)| {
+            let cell = Cell::new(text);
+            let cell = if opt.pretty {
+                cell.fg(Color::DarkGrey).add_attribute(Attribute::Bold)
+            } else {
+                cell
+            };
+            align(cell, col)
+        })
+        .collect::<Vec<_>>();
+    table.set_header(header);
+
+    for ((_, p), display) in window.iter().zip(&displays) {
+        let share = if used_kb == 0 { 0.0 } else { p.pss_kb as f64 * 100.0 / used_kb as f64 };
+        let level = Level::of(share);
+        let pct = format!("{share:>5.1}%");
+        let pct = if opt.pretty {
+            Cell::new(pct).fg(level.table_color())
+        } else {
+            Cell::new(pct)
+        };
+        table.add_row(vec![
+            align(Cell::new(display.as_str()), 0),
+            align(Cell::new(1), 1),
+            align(Cell::new(format_kb(p.pss_kb)), 2),
+            Cell::new(bar(p.pss_kb, max_pss, bar_w, level, opt.pretty)),
+            align(pct, 4),
+        ]);
+    }
+
+    wrap_title(&title, table.to_string(), opt.pretty)
+}
+
+fn wrap_title(title: &str, body: String, pretty: bool) -> String {
+    if !pretty {
         return format!("{title}\n{body}");
     }
 
@@ -174,8 +254,14 @@ pub fn footer(rep: &Report) -> Option<String> {
     })
 }
 
-fn title_text(n: usize, used_kb: u64, total_kb: u64) -> String {
-    let noun = if n == 1 { "program" } else { "programs" };
+fn title_text(n: usize, used_kb: u64, total_kb: u64, singular: &str) -> String {
+    let noun = if n == 1 {
+        singular.to_string()
+    } else if singular.ends_with('s') {
+        format!("{singular}es")
+    } else {
+        format!("{singular}s")
+    };
     format!(
         "{n} {noun} · {} used · {} total",
         format_kb(used_kb),
@@ -262,8 +348,40 @@ mod tests {
 
     #[test]
     fn title_is_singular_for_one_program() {
-        assert_eq!(title_text(1, 1024, 2048), "1 program · 1.0 MiB used · 2.0 MiB total");
-        assert_eq!(title_text(2, 0, 0), "2 programs · 0 KiB used · 0 KiB total");
+        assert_eq!(title_text(1, 1024, 2048, "program"), "1 program · 1.0 MiB used · 2.0 MiB total");
+        assert_eq!(title_text(2, 0, 0, "program"), "2 programs · 0 KiB used · 0 KiB total");
+        assert_eq!(title_text(1, 0, 0, "process"), "1 process · 0 KiB used · 0 KiB total");
+    }
+
+    #[test]
+    fn tree_table_indents_rows_and_windows_by_scroll() {
+        let init = Process { pid: 1, ppid: 0, name: "init".into(), pss_kb: 100 };
+        let sh = Process { pid: 10, ppid: 1, name: "sh".into(), pss_kb: 300 };
+        let flat = [(0, &init), (1, &sh)];
+        let out = render_tree(
+            &flat,
+            0,
+            &Options { top: 0, width: 80, pretty: false, sort: Sort::Memory },
+            1000,
+        );
+        let mut lines = out.lines();
+        assert_eq!(lines.next(), Some("2 processes · 400 KiB used · 1000 KiB total"));
+        assert!(lines.next().is_some_and(|h| h.contains("PROGRAM") && h.contains("USE%")));
+        let first = lines.next().unwrap();
+        let second = lines.next().unwrap();
+        assert!(first.contains("init (1)") && first.contains("25.0%"), "{first}");
+        assert!(second.contains("  sh (10)") && second.contains("75.0%"), "{second}");
+
+        // Scrolling drops the first row but keeps title and header.
+        let out = render_tree(
+            &flat,
+            1,
+            &Options { top: 1, width: 80, pretty: false, sort: Sort::Memory },
+            1000,
+        );
+        assert!(out.contains("2 processes"), "{out}");
+        assert!(!out.contains("init (1)"), "{out}");
+        assert!(out.contains("sh (10)"), "{out}");
     }
 
     #[test]
