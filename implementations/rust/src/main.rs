@@ -5,6 +5,7 @@ mod json;
 mod parse;
 mod render;
 mod term;
+mod tui;
 
 use std::env;
 use std::error::Error;
@@ -34,6 +35,11 @@ struct Cli {
     /// Print JSON instead of a table.
     #[arg(long)]
     json: bool,
+
+    /// Interactive terminal UI that refreshes itself; quit with `q`.
+    /// (`-tui` is also accepted.)
+    #[arg(short = 't', long = "tui", conflicts_with = "json")]
+    tui: bool,
 }
 
 fn main() {
@@ -44,14 +50,17 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(rewrite_tui_arg());
 
-    let mut rep = collect::scan(Path::new(PROC_ROOT))?;
-    if let Some(needle) = cli.filter.as_deref().filter(|s| !s.is_empty()) {
-        rep = rep.filter(needle);
-    }
     // Negative N means "all", the same as 0, as in the Go version.
     let top = usize::try_from(cli.top).unwrap_or(0);
+
+    if cli.tui {
+        let pretty = !no_color();
+        return tui::run(top, pretty, || load(cli.filter.as_deref()));
+    }
+
+    let rep = load(cli.filter.as_deref())?;
 
     let output = if cli.json {
         format!("{}\n", json::render(&rep, top)?)
@@ -65,6 +74,34 @@ fn run() -> Result<(), Box<dyn Error>> {
         Err(err) if err.kind() != io::ErrorKind::BrokenPipe => Err(err.into()),
         _ => Ok(()),
     }
+}
+
+fn load(filter: Option<&str>) -> Result<Report, Box<dyn Error>> {
+    let mut rep = collect::scan(Path::new(PROC_ROOT))?;
+    if let Some(needle) = filter.filter(|s| !s.is_empty()) {
+        rep = rep.filter(needle);
+    }
+    Ok(rep)
+}
+
+/// `-tui` is the spelling users reach for, but clap reads a single-dash
+/// cluster (`-t`, `-u`, `-i`), so rewrite that one argument to `--tui`
+/// before parsing. Stops at `--`, after which everything is positional.
+fn rewrite_tui_arg() -> Vec<std::ffi::OsString> {
+    let mut rewritten = false;
+    env::args_os()
+        .map(|arg| {
+            if !rewritten && arg == "--" {
+                rewritten = true;
+            }
+            if !rewritten && arg == "-tui" {
+                rewritten = true;
+                std::ffi::OsString::from("--tui")
+            } else {
+                arg
+            }
+        })
+        .collect()
 }
 
 fn table_output(rep: &Report, top: usize) -> String {

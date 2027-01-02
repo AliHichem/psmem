@@ -20,7 +20,7 @@ Read-only Linux tool: per-program PSS from `/proc`. Repo holds five implementati
 |Fortran|implemented|`psmem_fortran`|`implementations/fortran`|0.1.0|
 |Ada|implemented|`psmem_ada`|`implementations/ada`|0.1.0|
 
-Same flags, table, and JSON schema across impls. Impl versions are independent of the launcher (`0.7.0`).
+Same flags, table, and JSON schema across impls (one deviation: Rust-only `-tui`; see `implementations/rust/AGENTS.md`). Impl versions are independent of the launcher (`0.7.0`).
 
 ## Versions and tags
 

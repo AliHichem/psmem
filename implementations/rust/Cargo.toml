@@ -5,9 +5,12 @@ edition = "2024"
 description = "Memory (PSS) per program name on Linux, read-only, from /proc"
 
 [dependencies]
+ansi-to-tui = "7"
 clap = { version = "4.6.10", features = ["derive"] }
 comfy-table = { version = "8.0.1", features = ["custom_styling"] }
+crossterm = "0.28"
 owo-colors = "4.4.2"
+ratatui = "0.29"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 

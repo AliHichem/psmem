@@ -77,6 +77,6 @@ Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, a
 
 ## Shared contract
 
-- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`.
+- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`. One current deviation: Rust-only `-t`/`--tui`/`-tui` prototype (alternate-screen table, 2s refresh, `q` quits; requires a TTY) — no other impl accepts it yet, and no config file controls it.
 - Same table and JSON schema, so output can be diffed.
 - Read-only: `/proc` and terminal size only. No impl spawns processes.

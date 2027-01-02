@@ -6,7 +6,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 - Crate `psmem_rust` 0.1.3, edition 2024, Rust 1.85+. `Cargo.lock` committed; build `--locked`.
 - Version from `Cargo.toml` via clap. `--version` prints `psmem_rust 0.1.3`.
-- Flags (clap derive): `-n` (default 50, 0 = all; negatives accepted), `-p NAME`, `--json`, `--version`.
+- Flags (clap derive): `-n` (default 50, 0 = all; negatives accepted), `-p NAME`, `--json`, `--version`, `-t`/`--tui` (also accepts `-tui`; Rust-only prototype, conflicts with `--json`).
 - Modules (`src/`):
   - `main.rs`: CLI, output selection, wiring.
   - `parse.rs`: pure `/proc` parsers (tested).
@@ -14,7 +14,8 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
   - `json.rs`: shared JSON schema (tested).
   - `render.rs`: comfy-table, bars, colours, units (tested).
   - `term.rs`: width via `TIOCGWINSZ`.
-- Dependencies: clap, comfy-table (custom_styling), owo-colors, serde, serde_json (raw_value).
+  - `tui.rs`: ratatui alternate-screen UI reusing `render` output (ANSI via ansi-to-tui); refreshes every 2s, `q`/Esc/Ctrl-C quits, rows capped to terminal height. Requires a TTY on stdin and stdout.
+- Dependencies: ansi-to-tui, clap, comfy-table (custom_styling), crossterm, owo-colors, ratatui, serde, serde_json (raw_value).
 - Imports no `std::process::Command`.
 - Lints: clippy `all` at warn; `-D warnings` in checks.
 - `target/` ignored by `.gitignore`.

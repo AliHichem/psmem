@@ -70,6 +70,7 @@ psmem -n 10           # top 10 programs
 psmem -n 0            # every program
 psmem -p firefox      # only names containing "firefox" (case-insensitive)
 psmem --json          # machine-readable output
+psmem -tui            # interactive TUI, refreshes every 2s, q quits (Rust implementation only, for now)
 ```
 
 Launcher commands:
