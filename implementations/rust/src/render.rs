@@ -152,15 +152,14 @@ pub fn render(rep: &Report, opt: &Options) -> String {
 /// The process tree as table rows: one row per process under its parent
 /// in the PROGRAM column (`└─ name (pid N)`), same chrome as `render`.
 /// Only the window starting at `scroll` (at most `opt.top` rows, 0 = all)
-/// is drawn; the title and share scale use the full flattened set. Rows
-/// whose name contains `highlight` (case-insensitive) get a purple
-/// background in pretty mode.
+/// is drawn; the title and share scale use the full flattened set. The row
+/// at index `selected` (into `flat`) gets a purple background in pretty mode.
 pub fn render_tree(
     flat: &[(String, &Process)],
     scroll: usize,
     opt: &Options,
     total_kb: u64,
-    highlight: &str,
+    selected: Option<usize>,
 ) -> String {
     let used_kb: u64 = flat.iter().map(|(_, p)| p.pss_kb).sum();
     let title = title_text(flat.len(), used_kb, total_kb, "process");
@@ -210,7 +209,7 @@ pub fn render_tree(
         .collect::<Vec<_>>();
     table.set_header(header);
 
-    for ((_, p), display) in window.iter().zip(&displays) {
+    for (i, ((_, p), display)) in window.iter().zip(&displays).enumerate() {
         let share = if used_kb == 0 { 0.0 } else { p.pss_kb as f64 * 100.0 / used_kb as f64 };
         let level = Level::of(share);
         let pct = format!("{share:>5.1}%");
@@ -220,12 +219,11 @@ pub fn render_tree(
             Cell::new(pct)
         };
         let name_cell = Cell::new(display.as_str());
-        let name_cell =
-            if opt.pretty && !highlight.is_empty() && p.name.to_lowercase().contains(&highlight.to_lowercase()) {
-                name_cell.fg(Color::White).bg(Color::Magenta)
-            } else {
-                name_cell
-            };
+        let name_cell = if opt.pretty && selected == Some(start + i) {
+            name_cell.fg(Color::White).bg(Color::Magenta)
+        } else {
+            name_cell
+        };
         table.add_row(vec![
             align(name_cell, 0),
             align(Cell::new(1), 1),
@@ -375,7 +373,7 @@ mod tests {
             0,
             &Options { top: 0, width: 80, pretty: false, sort: Sort::Memory },
             1000,
-            "",
+            None,
         );
         let mut lines = out.lines();
         assert_eq!(lines.next(), Some("2 processes · 400 KiB used · 1000 KiB total"));
@@ -391,7 +389,7 @@ mod tests {
             1,
             &Options { top: 1, width: 80, pretty: false, sort: Sort::Memory },
             1000,
-            "",
+            None,
         );
         assert!(out.contains("2 processes"), "{out}");
         assert!(!out.contains("init (pid 1)"), "{out}");

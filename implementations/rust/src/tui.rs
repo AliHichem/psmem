@@ -104,6 +104,7 @@ where
     let mut tree: Vec<Process> = Vec::new();
     let mut tree_stale = true;
     let mut scroll = 0usize;
+    let mut selected = 0usize;
     let mut last_refresh = Instant::now();
     loop {
         if screen == Screen::Tree && tree_stale {
@@ -125,12 +126,10 @@ where
             let matches = if screen == Screen::Tree { flat.len() } else { shown.programs.len() };
             let rendered = if screen == Screen::Tree {
                 // Same table as the programs view; rows are a scrollable
-                // window of the flattened tree (title/header pinned).
+                // window of the flattened tree (title/header pinned) that
+                // follows the selected row.
                 let budget = effective_top(0, chunks[0].height, view.pretty);
-                let max_scroll = flat.len().saturating_sub(budget);
-                if scroll > max_scroll {
-                    scroll = max_scroll;
-                }
+                follow_scroll(&mut selected, &mut scroll, flat.len(), budget);
                 render::render_tree(
                     &flat,
                     scroll,
@@ -141,7 +140,7 @@ where
                         sort: view.sort,
                     },
                     report.total_kb,
-                    &query,
+                    (!flat.is_empty()).then_some(selected),
                 )
             } else {
                 let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
@@ -158,12 +157,14 @@ where
             // ansi-to-tui only fails on malformed escape sequences; our own
             // renderer emits well-formed ones. Fall back to plain text.
             let text = rendered.into_text().unwrap_or_else(|_| rendered.as_str().into());
-            // Pretty tree rows already carry the purple match background;
-            // everywhere else the substring highlight applies.
-            let text = if screen == Screen::Tree && view.pretty {
-                text
+            let text = highlight_matches(text, &query, view.pretty);
+            // In plain mode the selected tree row is reversed instead of
+            // purple. Plain render: title + header, rows start at line 2.
+            let text = if screen == Screen::Tree && !view.pretty && !flat.is_empty() {
+                let line = 2 + selected.saturating_sub(scroll);
+                highlight_selected_line(text, line, highlight_style(false))
             } else {
-                highlight_matches(text, &query, view.pretty)
+                text
             };
             frame.render_widget(Paragraph::new(text), chunks[0]);
             let line = status_line(mode, &query, matches, status, screen);
@@ -171,7 +172,7 @@ where
         })?;
 
         if event::poll(POLL)? && let Event::Key(key) = event::read()? {
-            if on_key(&mut mode, &mut query, &mut screen, &mut scroll, &mut tree_stale, key) {
+            if on_key(&mut mode, &mut query, &mut screen, &mut selected, &mut tree_stale, key) {
                 return Ok(());
             }
             continue; // other keys: redraw so search edits show immediately
@@ -196,6 +197,39 @@ where
             last_refresh = Instant::now();
         }
     }
+}
+
+/// Clamps `selected` into range and adjusts `scroll` so the selected row
+/// stays inside the visible window of `budget` rows.
+fn follow_scroll(selected: &mut usize, scroll: &mut usize, len: usize, budget: usize) {
+    if len == 0 {
+        *selected = 0;
+        *scroll = 0;
+        return;
+    }
+    if *selected >= len {
+        *selected = len - 1;
+    }
+    let budget = budget.max(1);
+    if *selected < *scroll {
+        *scroll = *selected;
+    } else if *selected >= *scroll + budget {
+        *scroll = *selected + 1 - budget;
+    }
+    let max_scroll = len.saturating_sub(budget);
+    if *scroll > max_scroll {
+        *scroll = max_scroll;
+    }
+}
+
+/// Restyles every span on one line (the selected tree row in plain mode).
+fn highlight_selected_line<'a>(mut text: Text<'a>, line_idx: usize, style: Style) -> Text<'a> {
+    if let Some(line) = text.lines.get_mut(line_idx) {
+        for span in &mut line.spans {
+            span.style = span.style.patch(style);
+        }
+    }
+    text
 }
 
 /// Rows that fit in `body_height` lines: the render adds a title (3 lines
@@ -428,13 +462,14 @@ fn status_text(report: &Report, status: &str) -> String {
 /// Applies one keypress; returns true when the TUI should quit. Ctrl-C
 /// quits in both modes; in search mode `q`/`t` type into the query,
 /// Enter keeps the filter, and Esc clears it. In normal mode `t` toggles
-/// the tree screen (marking its data stale) and `j`/`k`/arrows/PgUp/PgDn
-/// scroll it.
+/// the tree screen (marking its data stale, selection back to the first
+/// row) and `j`/`k`/arrows/PgUp/PgDn move the selected tree row (the
+/// scroll window follows it in the draw loop).
 fn on_key(
     mode: &mut Mode,
     query: &mut String,
     screen: &mut Screen,
-    scroll: &mut usize,
+    selected: &mut usize,
     tree_stale: &mut bool,
     key: KeyEvent,
 ) -> bool {
@@ -460,23 +495,23 @@ fn on_key(
                 if *screen == Screen::Tree {
                     *tree_stale = true;
                 }
-                *scroll = 0;
+                *selected = 0;
                 false
             }
             KeyCode::Char('j') | KeyCode::Down if *screen == Screen::Tree => {
-                *scroll = scroll.saturating_add(1);
+                *selected = selected.saturating_add(1);
                 false
             }
             KeyCode::Char('k') | KeyCode::Up if *screen == Screen::Tree => {
-                *scroll = scroll.saturating_sub(1);
+                *selected = selected.saturating_sub(1);
                 false
             }
             KeyCode::PageDown if *screen == Screen::Tree => {
-                *scroll = scroll.saturating_add(10);
+                *selected = selected.saturating_add(10);
                 false
             }
             KeyCode::PageUp if *screen == Screen::Tree => {
-                *scroll = scroll.saturating_sub(10);
+                *selected = selected.saturating_sub(10);
                 false
             }
             KeyCode::Backspace => {
@@ -517,8 +552,8 @@ mod tests {
     }
 
     fn press_key(mode: &mut Mode, query: &mut String, k: KeyEvent) -> bool {
-        let (mut screen, mut scroll, mut stale) = (Screen::Programs, 0, false);
-        on_key(mode, query, &mut screen, &mut scroll, &mut stale, k)
+        let (mut screen, mut selected, mut stale) = (Screen::Programs, 0, false);
+        on_key(mode, query, &mut screen, &mut selected, &mut stale, k)
     }
 
     fn press(mode: &mut Mode, query: &mut String, code: KeyCode) -> bool {
@@ -562,6 +597,53 @@ mod tests {
         mode = Mode::Search;
         assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('t')));
         assert_eq!((screen, query.as_str()), (Screen::Programs, "t"));
+    }
+
+    #[test]
+    fn follow_scroll_keeps_selection_visible_and_clamped() {
+        // Moving down inside the window does not scroll.
+        let (mut sel, mut scr) = (5, 0);
+        follow_scroll(&mut sel, &mut scr, 100, 16);
+        assert_eq!((sel, scr), (5, 0));
+        // Crossing the bottom edge scrolls just enough.
+        sel = 16;
+        follow_scroll(&mut sel, &mut scr, 100, 16);
+        assert_eq!((sel, scr), (16, 1));
+        sel = 99;
+        follow_scroll(&mut sel, &mut scr, 100, 16);
+        assert_eq!((sel, scr), (99, 84));
+        // Past the end clamps to the last row.
+        sel = 250;
+        follow_scroll(&mut sel, &mut scr, 100, 16);
+        assert_eq!((sel, scr), (99, 84));
+        // Moving up past the top edge scrolls back up.
+        sel = 3;
+        follow_scroll(&mut sel, &mut scr, 100, 16);
+        assert_eq!((sel, scr), (3, 3));
+        // Empty list and oversized budget collapse to the origin.
+        follow_scroll(&mut sel, &mut scr, 0, 16);
+        assert_eq!((sel, scr), (0, 0));
+        sel = 2;
+        scr = 9;
+        follow_scroll(&mut sel, &mut scr, 3, 16);
+        assert_eq!((sel, scr), (2, 0));
+    }
+
+    #[test]
+    fn selected_line_is_restyled_in_place() {
+        let text = text_of(vec!["title", "header", "row one", "row two"]);
+        let out = highlight_selected_line(text, 3, highlight_style(false));
+        assert!(out.lines[3]
+            .spans
+            .iter()
+            .all(|s| s.style.add_modifier.contains(Modifier::REVERSED)));
+        assert!(out.lines[2]
+            .spans
+            .iter()
+            .all(|s| !s.style.add_modifier.contains(Modifier::REVERSED)));
+        // Out-of-range line index is a no-op.
+        let text = text_of(vec!["only"]);
+        assert_eq!(highlight_selected_line(text.clone(), 9, highlight_style(false)), text);
     }
 
     #[test]
