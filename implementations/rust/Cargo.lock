@@ -540,7 +540,7 @@ dependencies = [
 
 [[package]]
 name = "psmem_rust"
-version = "0.1.3"
+version = "0.2.0"
 dependencies = [
  "ansi-to-tui",
  "clap",

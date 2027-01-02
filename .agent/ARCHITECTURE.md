@@ -33,7 +33,7 @@ Parsers are pure and tested; I/O is at the scan edge and the terminal check. Nim
 
 ## Launcher `psmem`
 
-- `PSMEM_VERSION=0.2.0` literal in the script. No VERSION file: the installed copy cannot read repo files.
+- `PSMEM_VERSION=0.8.0` literal in the script. No VERSION file: the installed copy cannot read repo files.
 - Finds its dir with `readlink -f "$0"`, execs `$self_dir/psmem_<name>`. Impls found by globbing `psmem_*`; no hardcoded list.
 - Default in `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/impl` (one line). Missing or invalid config, or absent binary: dies, no fallback.
 - Name validation `[a-z0-9]+` (rejects `../x`).

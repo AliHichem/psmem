@@ -17,4 +17,4 @@ Assembly | `implementations/asm/AGENTS.md` | editing Assembly
 C++ | `implementations/cpp/AGENTS.md` | editing C++
 Fortran | `implementations/fortran/AGENTS.md` | editing Fortran
 Ada | `implementations/ada/AGENTS.md` | editing Ada
-User docs | `README.md`, `CHANGELOG.md` (Keep-a-Changelog history, tags `v0.1.0`–`v0.6.8` and `rust-v0.1.0`–`rust-v0.1.3` at release boundaries; bump `PSMEM_VERSION` in `psmem` with it) | user-visible change
+User docs | `README.md`, `CHANGELOG.md` (Keep-a-Changelog history, tags `v0.1.0`–`v0.8.0` and `rust-v0.1.0`–`rust-v0.2.0` at release boundaries; bump `PSMEM_VERSION` in `psmem` with it) | user-visible change

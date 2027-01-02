@@ -6,6 +6,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+The launcher advances to `0.8.0`; implementation versions are independent
+(Rust advances to `0.2.0`, Go stays at `0.1.3`, the rest at `0.1.0`).
+
 ### Added
 
 - Rust implementation: `-t`/`--tui` (also `-tui`) interactive terminal UI. Shows the same table as static mode on an alternate screen, rescans every 2 seconds by default, and quits on `q`, Esc, or Ctrl-C. Works with `-n` and `-p`, conflicts with `--json`, and requires a TTY. Rust only for now; the other implementations do not accept the flag yet. The refresh interval is configurable via `refresh_interval_secs` in `${XDG_CONFIG_HOME:-~/.config}/psmem/config.toml` or `--refresh-interval` (first user-config setting; malformed files and unknown keys are errors).

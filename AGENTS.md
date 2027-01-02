@@ -7,7 +7,7 @@ Read-only Linux tool: per-program PSS from `/proc`. Repo holds five implementati
 | Name | Status | Binary | Location | Version |
 |---|---|---|---|---|
 | Go | implemented | `psmem_go` | `implementations/go` | 0.1.3 |
-| Rust | implemented | `psmem_rust` | `implementations/rust` | 0.1.3 |
+|Rust|implemented|`psmem_rust`|`implementations/rust`|0.2.0|
 | Zig | implemented | `psmem_zig` | `implementations/zig` | 0.1.0 |
 | Nim | implemented | `psmem_nim` | `implementations/nim` | 0.1.0 |
 |Blood|implemented (pre-alpha toolchain)|`psmem_blood`|`implementations/blood`|0.1.0|
@@ -20,11 +20,11 @@ Read-only Linux tool: per-program PSS from `/proc`. Repo holds five implementati
 |Fortran|implemented|`psmem_fortran`|`implementations/fortran`|0.1.0|
 |Ada|implemented|`psmem_ada`|`implementations/ada`|0.1.0|
 
-Same flags, table, and JSON schema across impls (deviations: Rust-only `-tui` and config-file defaults; see `implementations/rust/AGENTS.md`). Impl versions are independent of the launcher (`0.7.0`).
+Same flags, table, and JSON schema across impls (deviations: Rust-only `-tui` and config-file defaults; see `implementations/rust/AGENTS.md`). Impl versions are independent of the launcher (`0.8.0`).
 
 ## Versions and tags
 
-- Go tags: `v0.1.0`–`v0.1.3`; project/launcher tags: `v0.2.0`–`v0.6.8` (minors at era starts, patches at later clusters within the era); Rust tags: `rust-v0.1.0`–`rust-v0.1.3` (Rust history from the former `rsmem` repo, merged in the multi-implementation restructure).
+- Go tags: `v0.1.0`–`v0.1.3`; project/launcher tags: `v0.2.0`–`v0.8.0` (minors at era starts, patches at later clusters within the era); Rust tags: `rust-v0.1.0`–`rust-v0.2.0` (Rust history from the former `rsmem` repo, merged in the multi-implementation restructure).
 - Tags are local only. Nothing is pushed.
 - History was rewritten (2026-12-28; backups at `backup/pre-version-history`, `backup/pre-split-0.3-history`, and `backup/pre-patch-split-history`) so every commit carries its era's `CHANGELOG.md` state and launcher/impl version. Release: bump `PSMEM_VERSION` in `psmem` (the launcher version source), add a dated `CHANGELOG.md` entry in the same change, tag `v<version>` at the release commit. Pre-1.0: minor bump for features, patch for fixes. Future releases add their entry normally, no further rewrite.
 

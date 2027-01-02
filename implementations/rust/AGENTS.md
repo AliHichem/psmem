@@ -4,8 +4,8 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 ## Facts
 
-- Crate `psmem_rust` 0.1.3, edition 2024, Rust 1.85+. `Cargo.lock` committed; build `--locked`.
-- Version from `Cargo.toml` via clap. `--version` prints `psmem_rust 0.1.3`.
+- Crate `psmem_rust` 0.2.0, edition 2024, Rust 1.85+. `Cargo.lock` committed; build `--locked`.
+- Version from `Cargo.toml` via clap. `--version` prints `psmem_rust 0.2.0`.
 - Flags (clap derive): `-n` (default from config `top_n`, else 50; 0 = all; negatives accepted), `-p NAME`, `--json`, `--version`, `-t`/`--tui` (also accepts `-tui`; Rust-only prototype, conflicts with `--json`), `--refresh-interval SECS` (requires `--tui`), `--sort ORDER` (`memory`|`name`|`procs`).
 - Modules (`src/`):
   - `main.rs`: CLI, output selection, wiring.

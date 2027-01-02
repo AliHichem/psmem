@@ -1,6 +1,6 @@
 [package]
 name = "psmem_rust"
-version = "0.1.3"
+version = "0.2.0"
 edition = "2024"
 description = "Memory (PSS) per program name on Linux, read-only, from /proc"
 
