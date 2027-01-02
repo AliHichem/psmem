@@ -70,8 +70,16 @@ psmem -n 10           # top 10 programs
 psmem -n 0            # every program
 psmem -p firefox      # only names containing "firefox" (case-insensitive)
 psmem --json          # machine-readable output
-psmem -tui            # interactive TUI, refreshes every 2s, q quits (Rust implementation only, for now)
+psmem -tui            # interactive TUI, q quits (Rust implementation only, for now)
 ```
+
+The TUI's refresh interval (default 2 seconds) can be set in `${XDG_CONFIG_HOME:-~/.config}/psmem/config.toml`:
+
+```toml
+refresh_interval_secs = 5
+```
+
+or per run with `psmem -tui --refresh-interval 5`. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing. Only the Rust implementation reads this file, and only in TUI mode.
 
 Launcher commands:
 

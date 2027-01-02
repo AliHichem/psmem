@@ -77,6 +77,6 @@ Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, a
 
 ## Shared contract
 
-- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`. One current deviation: Rust-only `-t`/`--tui`/`-tui` prototype (alternate-screen table, 2s refresh, `q` quits; requires a TTY) — no other impl accepts it yet, and no config file controls it.
+- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`. One current deviation: Rust-only `-t`/`--tui`/`-tui` prototype (alternate-screen table, `q` quits, requires a TTY) — no other impl accepts it yet. Its refresh interval (default 2s) is the first config-file setting: `refresh_interval_secs` in `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/config.toml`, overridable with `--refresh-interval`; only the Rust impl reads that file.
 - Same table and JSON schema, so output can be diffed.
-- Read-only: `/proc` and terminal size only. No impl spawns processes.
+- Read-only: `/proc`, terminal size, and (Rust TUI mode only) the user config file. No impl spawns processes.

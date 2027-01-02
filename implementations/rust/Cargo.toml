@@ -13,6 +13,7 @@ owo-colors = "4.4.2"
 ratatui = "0.29"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
+toml = "0.8"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

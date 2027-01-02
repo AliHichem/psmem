@@ -1,6 +1,7 @@
 //! psmem_rust: memory (PSS) per program name on Linux, read-only, from /proc.
 
 mod collect;
+mod config;
 mod json;
 mod parse;
 mod render;
@@ -12,6 +13,7 @@ use std::error::Error;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process;
+use std::time::Duration;
 
 use clap::Parser;
 
@@ -40,6 +42,11 @@ struct Cli {
     /// (`-tui` is also accepted.)
     #[arg(short = 't', long = "tui", conflicts_with = "json")]
     tui: bool,
+
+    /// TUI refresh interval in seconds; overrides `refresh_interval_secs`
+    /// in the config file.
+    #[arg(long = "refresh-interval", value_name = "SECS", requires = "tui", value_parser = config::parse_interval_secs)]
+    refresh_interval: Option<Duration>,
 }
 
 fn main() {
@@ -57,7 +64,8 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     if cli.tui {
         let pretty = !no_color();
-        return tui::run(top, pretty, || load(cli.filter.as_deref()));
+        let interval = config::load()?.resolve(cli.refresh_interval);
+        return tui::run(top, pretty, interval, || load(cli.filter.as_deref()));
     }
 
     let rep = load(cli.filter.as_deref())?;

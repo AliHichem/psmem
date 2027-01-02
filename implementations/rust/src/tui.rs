@@ -1,7 +1,7 @@
 //! Interactive terminal UI: the same table as static mode, redrawn on each
 //! scan. Reuses `render` verbatim (ANSI converted to ratatui text), so the
-//! two displays cannot drift. Prototype scope: `q`/Esc/Ctrl-C quits, auto
-//! refresh; config-file control is a later step.
+//! two displays cannot drift. `q`/Esc/Ctrl-C quits; the refresh interval
+//! comes from the caller (config file, CLI flag, or default).
 
 use std::error::Error;
 use std::io::{self, IsTerminal};
@@ -15,13 +15,12 @@ use ratatui::widgets::Paragraph;
 use crate::collect::Report;
 use crate::render;
 
-const REFRESH: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(200);
 const HINT: &str = "[q] quit";
 
 /// Runs the TUI until quit. `load` performs one scan (+ filter); it is called
 /// once before the alternate screen is entered, then on every refresh.
-pub fn run<F>(top: usize, pretty: bool, load: F) -> Result<(), Box<dyn Error>>
+pub fn run<F>(top: usize, pretty: bool, refresh: Duration, load: F) -> Result<(), Box<dyn Error>>
 where
     F: Fn() -> Result<Report, Box<dyn Error>>,
 {
@@ -33,7 +32,7 @@ where
     let mut status = String::from(HINT);
 
     let mut terminal = ratatui::init();
-    let result = event_loop(&mut terminal, &mut report, &mut status, top, pretty, &load);
+    let result = event_loop(&mut terminal, &mut report, &mut status, top, pretty, refresh, &load);
     ratatui::restore();
     result
 }
@@ -44,6 +43,7 @@ fn event_loop<F>(
     status: &mut String,
     top: usize,
     pretty: bool,
+    refresh: Duration,
     load: &F,
 ) -> Result<(), Box<dyn Error>>
 where
@@ -73,7 +73,7 @@ where
             continue; // other keys: redraw below, no state to change yet
         }
 
-        if last_refresh.elapsed() >= REFRESH {
+        if last_refresh.elapsed() >= refresh {
             match load() {
                 Ok(fresh) => {
                     *report = fresh;

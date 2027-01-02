@@ -6,7 +6,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
 
 - Crate `psmem_rust` 0.1.3, edition 2024, Rust 1.85+. `Cargo.lock` committed; build `--locked`.
 - Version from `Cargo.toml` via clap. `--version` prints `psmem_rust 0.1.3`.
-- Flags (clap derive): `-n` (default 50, 0 = all; negatives accepted), `-p NAME`, `--json`, `--version`, `-t`/`--tui` (also accepts `-tui`; Rust-only prototype, conflicts with `--json`).
+- Flags (clap derive): `-n` (default 50, 0 = all; negatives accepted), `-p NAME`, `--json`, `--version`, `-t`/`--tui` (also accepts `-tui`; Rust-only prototype, conflicts with `--json`), `--refresh-interval SECS` (requires `--tui`).
 - Modules (`src/`):
   - `main.rs`: CLI, output selection, wiring.
   - `parse.rs`: pure `/proc` parsers (tested).
@@ -14,8 +14,9 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
   - `json.rs`: shared JSON schema (tested).
   - `render.rs`: comfy-table, bars, colours, units (tested).
   - `term.rs`: width via `TIOCGWINSZ`.
-  - `tui.rs`: ratatui alternate-screen UI reusing `render` output (ANSI via ansi-to-tui); refreshes every 2s, `q`/Esc/Ctrl-C quits, rows capped to terminal height. Requires a TTY on stdin and stdout.
-- Dependencies: ansi-to-tui, clap, comfy-table (custom_styling), crossterm, owo-colors, ratatui, serde, serde_json (raw_value).
+  - `tui.rs`: ratatui alternate-screen UI reusing `render` output (ANSI via ansi-to-tui); `q`/Esc/Ctrl-C quits, rows capped to terminal height. Requires a TTY on stdin and stdout.
+  - `config.rs`: TOML user config at `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/config.toml`, read only in TUI mode. Missing file = defaults; malformed/unknown key/invalid value is an error. Only key so far: `refresh_interval_secs` (default 2). `--refresh-interval` overrides it.
+- Dependencies: ansi-to-tui, clap, comfy-table (custom_styling), crossterm, owo-colors, ratatui, serde, serde_json (raw_value), toml.
 - Imports no `std::process::Command`.
 - Lints: clippy `all` at warn; `-D warnings` in checks.
 - `target/` ignored by `.gitignore`.

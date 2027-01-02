@@ -8,7 +8,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Rust implementation: `-t`/`--tui` (also `-tui`) interactive terminal UI. Shows the same table as static mode on an alternate screen, rescans every 2 seconds, and quits on `q`, Esc, or Ctrl-C. Works with `-n` and `-p`, conflicts with `--json`, and requires a TTY. Rust only for now; the other implementations do not accept the flag yet.
+- Rust implementation: `-t`/`--tui` (also `-tui`) interactive terminal UI. Shows the same table as static mode on an alternate screen, rescans every 2 seconds by default, and quits on `q`, Esc, or Ctrl-C. Works with `-n` and `-p`, conflicts with `--json`, and requires a TTY. Rust only for now; the other implementations do not accept the flag yet. The refresh interval is configurable via `refresh_interval_secs` in `${XDG_CONFIG_HOME:-~/.config}/psmem/config.toml` or `--refresh-interval` (first user-config setting; malformed files and unknown keys are errors).
 - `just run [impl] [args...]` forwards extra arguments to the implementation (for example `just run rust --tui`), and every implementation's `run` recipe now builds its local dev binary and executes it directly: Rust and Zig dropped their release/`zig build run` forms (debug/profile-default builds, which also removes the Zig `b.args` forwarding limitation), Go builds to `build/psmem_go` instead of `go run`, Assembly gained a `run` recipe, and Blood dropped `--release`.
 
 ## [0.7.0] - 2026-12-30
