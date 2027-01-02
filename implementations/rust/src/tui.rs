@@ -2,10 +2,12 @@
 //! scan. Reuses `render` verbatim (ANSI converted to ratatui text), so the
 //! two displays cannot drift. `q`/Esc/Ctrl-C quits; `/` opens a search
 //! prompt in the bottom status line that filters by program name live,
-//! with matched text in program names highlighted. The
+//! with matched text in program names highlighted; `t` toggles a
+//! per-process tree (ppid from `/proc/<pid>/stat`, `j`/`k` scroll). The
 //! refresh interval comes from the caller (config file, CLI flag, or
 //! default).
 
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
@@ -17,7 +19,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
-use crate::collect::{Report, Sort};
+use crate::collect::{Process, Report, Sort};
 use crate::render;
 
 const POLL: Duration = Duration::from_millis(200);
@@ -31,6 +33,13 @@ enum Mode {
     Search,
 }
 
+/// Which listing fills the body: aggregated programs or the process tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Screen {
+    Programs,
+    Tree,
+}
+
 /// How the table is drawn and how often it rescans.
 struct View {
     top: usize,
@@ -41,15 +50,17 @@ struct View {
 
 /// Runs the TUI until quit. `load` performs one scan (+ filter); it is called
 /// once before the alternate screen is entered, then on every refresh.
-pub fn run<F>(
+pub fn run<F, G>(
     top: usize,
     pretty: bool,
     refresh: Duration,
     sort: Sort,
     load: F,
+    load_tree: G,
 ) -> Result<(), Box<dyn Error>>
 where
     F: Fn() -> Result<Report, Box<dyn Error>>,
+    G: Fn() -> Result<Vec<Process>, Box<dyn Error>>,
 {
     if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
         return Err("--tui requires a terminal on stdin and stdout".into());
@@ -60,52 +71,83 @@ where
 
     let view = View { top, pretty, refresh, sort };
     let mut terminal = ratatui::init();
-    let result = event_loop(&mut terminal, &view, &mut report, &mut status, &load);
+    let result =
+        event_loop(&mut terminal, &view, &mut report, &mut status, &load, &load_tree);
     ratatui::restore();
     result
 }
 
-fn event_loop<F>(
+fn event_loop<F, G>(
     terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<io::Stdout>>,
     view: &View,
     report: &mut Report,
     status: &mut String,
     load: &F,
+    load_tree: &G,
 ) -> Result<(), Box<dyn Error>>
 where
     F: Fn() -> Result<Report, Box<dyn Error>>,
+    G: Fn() -> Result<Vec<Process>, Box<dyn Error>>,
 {
     let mut mode = Mode::Normal;
     let mut query = String::new();
+    let mut screen = Screen::Programs;
+    let mut tree: Vec<Process> = Vec::new();
+    let mut tree_stale = true;
+    let mut scroll = 0usize;
     let mut last_refresh = Instant::now();
     loop {
+        if screen == Screen::Tree && tree_stale {
+            match load_tree() {
+                Ok(fresh) => tree = fresh,
+                Err(err) => *status = format!("tree failed: {err}"),
+            }
+            tree_stale = false;
+        }
         terminal.draw(|frame| {
             let chunks = Layout::vertical([Constraint::Min(0), Constraint::Length(1)])
                 .split(frame.area());
             let shown = visible(report, &query);
-            let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
-            let text = render::render(
-                &shown,
-                &render::Options {
-                    top: rows_top,
-                    width: chunks[0].width as usize,
-                    pretty: view.pretty,
-                    sort: view.sort,
-                },
-            );
-            // ansi-to-tui only fails on malformed escape sequences; our own
-            // renderer emits well-formed ones. Fall back to plain text.
-            let mut text = text.into_text().unwrap_or_else(|_| text.as_str().into());
-            if !query.is_empty() {
-                text = highlight_matches(text, &query, view.pretty);
-            }
+            let rendered = if screen == Screen::Tree {
+                String::new()
+            } else {
+                let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
+                render::render(
+                    &shown,
+                    &render::Options {
+                        top: rows_top,
+                        width: chunks[0].width as usize,
+                        pretty: view.pretty,
+                        sort: view.sort,
+                    },
+                )
+            };
+            let flat = if screen == Screen::Tree { flatten(&tree, &query) } else { Vec::new() };
+            let matches = if screen == Screen::Tree { flat.len() } else { shown.programs.len() };
+            let text = if screen == Screen::Tree {
+                let lines: Vec<String> =
+                    flat.iter().map(|(depth, p)| tree_line(*depth, p)).collect();
+                let max_scroll = lines.len().saturating_sub(chunks[0].height as usize);
+                if scroll > max_scroll {
+                    scroll = max_scroll;
+                }
+                let text: Text<'static> = Text::from(
+                    lines[scroll..].iter().map(|l| Line::from(l.clone())).collect::<Vec<_>>(),
+                );
+                highlight_range(text, &query, view.pretty, 0, usize::MAX)
+            } else {
+                // ansi-to-tui only fails on malformed escape sequences; our
+                // own renderer emits well-formed ones. Fall back to plain text.
+                let text = rendered.into_text().unwrap_or_else(|_| rendered.as_str().into());
+                highlight_matches(text, &query, view.pretty)
+            };
             frame.render_widget(Paragraph::new(text), chunks[0]);
-            let line = status_line(mode, &query, shown.programs.len(), status);
+            let line = status_line(mode, &query, matches, status, screen);
             frame.render_widget(Paragraph::new(status_text(&shown, &line)), chunks[1]);
         })?;
 
         if event::poll(POLL)? && let Event::Key(key) = event::read()? {
-            if on_key(&mut mode, &mut query, key) {
+            if on_key(&mut mode, &mut query, &mut screen, &mut scroll, &mut tree_stale, key) {
                 return Ok(());
             }
             continue; // other keys: redraw so search edits show immediately
@@ -120,6 +162,12 @@ where
                 // Keep the last good report on screen; the error rides the
                 // status line until a refresh succeeds again.
                 Err(err) => *status = format!("refresh failed: {err}"),
+            }
+            if screen == Screen::Tree {
+                match load_tree() {
+                    Ok(fresh) => tree = fresh,
+                    Err(err) => *status = format!("tree refresh failed: {err}"),
+                }
             }
             last_refresh = Instant::now();
         }
@@ -146,16 +194,100 @@ fn visible(report: &Report, query: &str) -> Report {
     }
 }
 
-fn status_line(mode: Mode, query: &str, matches: usize, status: &str) -> String {
+fn status_line(mode: Mode, query: &str, matches: usize, status: &str, screen: Screen) -> String {
     match mode {
         // Plain prompt in the status line; only row matches are colored.
         Mode::Search => {
             let noun = if matches == 1 { "match" } else { "matches" };
             format!("/{query}▌  {matches} {noun}  [enter] done  [esc] clear")
         }
-        Mode::Normal if query.is_empty() => format!("{status}  [/] search"),
-        Mode::Normal => format!("{status}  [/] search  filter: /{query}"),
+        Mode::Normal if query.is_empty() => match screen {
+            Screen::Programs => format!("{status}  [/] search  [t] tree"),
+            Screen::Tree => format!("{status}  [/] search  [t] table  [j/k] scroll"),
+        },
+        Mode::Normal => format!("{status}  [/] search  [t] toggle  filter: /{query}"),
     }
+}
+
+/// Depth-first flattening of the process forest: roots and children by
+/// PSS descending. With a query, only matches and their ancestors remain.
+/// Cycles (impossible in a real ppid chain, cheap to guard) still terminate.
+fn flatten<'a>(procs: &'a [Process], query: &str) -> Vec<(usize, &'a Process)> {
+    let by_pid: HashMap<u32, usize> =
+        procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
+    let keep: HashSet<usize> = if query.is_empty() {
+        (0..procs.len()).collect()
+    } else {
+        let needle = query.to_lowercase();
+        let mut keep = HashSet::new();
+        for (i, _) in procs.iter().enumerate().filter(|(_, p)| p.name.to_lowercase().contains(&needle)) {
+            let mut cur = Some(i);
+            let mut seen = HashSet::new();
+            while let Some(idx) = cur.filter(|idx| seen.insert(*idx)) {
+                keep.insert(idx);
+                cur = by_pid.get(&procs[idx].ppid).copied().filter(|&pi| pi != idx);
+            }
+        }
+        keep
+    };
+    let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut roots: Vec<usize> = Vec::new();
+    for (i, p) in procs.iter().enumerate().filter(|(i, _)| keep.contains(i)) {
+        match by_pid.get(&p.ppid) {
+            Some(&parent) if parent != i && keep.contains(&parent) => {
+                children.entry(p.ppid).or_default().push(i);
+            }
+            _ => roots.push(i),
+        }
+    }
+    let by_pss = |a: &usize, b: &usize| {
+        procs[*b]
+            .pss_kb
+            .cmp(&procs[*a].pss_kb)
+            .then_with(|| procs[*a].name.cmp(&procs[*b].name))
+            .then_with(|| procs[*a].pid.cmp(&procs[*b].pid))
+    };
+    roots.sort_by(by_pss);
+    for kids in children.values_mut() {
+        kids.sort_by(by_pss);
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for &root in &roots {
+        walk_tree(root, 0, procs, &children, &mut seen, &mut out);
+    }
+    // Kept nodes unreachable from any root sit on a parent cycle; show
+    // each remaining one as its own root rather than dropping it.
+    let mut rest: Vec<usize> = keep.difference(&seen).copied().collect();
+    rest.sort_by(by_pss);
+    for root in rest {
+        walk_tree(root, 0, procs, &children, &mut seen, &mut out);
+    }
+    out
+}
+
+fn walk_tree<'a>(
+    idx: usize,
+    depth: usize,
+    procs: &'a [Process],
+    children: &HashMap<u32, Vec<usize>>,
+    seen: &mut HashSet<usize>,
+    out: &mut Vec<(usize, &'a Process)>,
+) {
+    if !seen.insert(idx) {
+        return;
+    }
+    out.push((depth, &procs[idx]));
+    if let Some(kids) = children.get(&procs[idx].pid) {
+        for &kid in kids {
+            walk_tree(kid, depth + 1, procs, children, seen, out);
+        }
+    }
+}
+
+fn tree_line(depth: usize, p: &Process) -> String {
+    let indent = "  ".repeat(depth.min(16));
+    format!("{indent}{} ({})  {}", p.name, p.pid, render::format_kb(p.pss_kb))
 }
 
 /// Style for the query and matched text: yellow bold in pretty mode,
@@ -172,11 +304,6 @@ fn highlight_style(pretty: bool) -> Style {
 /// table row line (title/header lines and the bottom border are skipped),
 /// preserving the styles `render` already put on the text.
 fn highlight_matches<'a>(text: Text<'a>, query: &str, pretty: bool) -> Text<'a> {
-    let mut text = text;
-    if query.is_empty() {
-        return text;
-    }
-    let style = highlight_style(pretty);
     // Pretty render: 3-line title box + border/header/separator, rows from
     // line 6, bottom border last. Plain: title + header, rows from line 2.
     let (start, end) = if pretty {
@@ -184,6 +311,20 @@ fn highlight_matches<'a>(text: Text<'a>, query: &str, pretty: bool) -> Text<'a> 
     } else {
         (2, text.height())
     };
+    highlight_range(text, query, pretty, start, end)
+}
+
+fn highlight_range<'a>(
+    mut text: Text<'a>,
+    query: &str,
+    pretty: bool,
+    start: usize,
+    end: usize,
+) -> Text<'a> {
+    if query.is_empty() {
+        return text;
+    }
+    let style = highlight_style(pretty);
     let needle: Vec<char> = query.chars().collect();
     for line in text.lines.iter_mut().take(end).skip(start) {
         if let Some((from, to)) = find_match(line, &needle) {
@@ -246,10 +387,19 @@ fn status_text(report: &Report, status: &str) -> String {
     }
 }
 
-/// Applies one keypress to the mode/query; returns true when the TUI
-/// should quit. Ctrl-C quits in both modes; in search mode `q` types into
-/// the query, Enter keeps the filter, and Esc clears it.
-fn on_key(mode: &mut Mode, query: &mut String, key: KeyEvent) -> bool {
+/// Applies one keypress; returns true when the TUI should quit. Ctrl-C
+/// quits in both modes; in search mode `q`/`t` type into the query,
+/// Enter keeps the filter, and Esc clears it. In normal mode `t` toggles
+/// the tree screen (marking its data stale) and `j`/`k`/arrows/PgUp/PgDn
+/// scroll it.
+fn on_key(
+    mode: &mut Mode,
+    query: &mut String,
+    screen: &mut Screen,
+    scroll: &mut usize,
+    tree_stale: &mut bool,
+    key: KeyEvent,
+) -> bool {
     if key.kind == KeyEventKind::Release {
         return false;
     }
@@ -262,6 +412,33 @@ fn on_key(mode: &mut Mode, query: &mut String, key: KeyEvent) -> bool {
             KeyCode::Char('q') | KeyCode::Esc => plain,
             KeyCode::Char('/') if plain => {
                 *mode = Mode::Search;
+                false
+            }
+            KeyCode::Char('t') if plain => {
+                *screen = match *screen {
+                    Screen::Programs => Screen::Tree,
+                    Screen::Tree => Screen::Programs,
+                };
+                if *screen == Screen::Tree {
+                    *tree_stale = true;
+                }
+                *scroll = 0;
+                false
+            }
+            KeyCode::Char('j') | KeyCode::Down if *screen == Screen::Tree => {
+                *scroll = scroll.saturating_add(1);
+                false
+            }
+            KeyCode::Char('k') | KeyCode::Up if *screen == Screen::Tree => {
+                *scroll = scroll.saturating_sub(1);
+                false
+            }
+            KeyCode::PageDown if *screen == Screen::Tree => {
+                *scroll = scroll.saturating_add(10);
+                false
+            }
+            KeyCode::PageUp if *screen == Screen::Tree => {
+                *scroll = scroll.saturating_sub(10);
                 false
             }
             KeyCode::Backspace => {
@@ -301,8 +478,89 @@ mod tests {
         KeyEvent::new(code, modifiers)
     }
 
+    fn press_key(mode: &mut Mode, query: &mut String, k: KeyEvent) -> bool {
+        let (mut screen, mut scroll, mut stale) = (Screen::Programs, 0, false);
+        on_key(mode, query, &mut screen, &mut scroll, &mut stale, k)
+    }
+
     fn press(mode: &mut Mode, query: &mut String, code: KeyCode) -> bool {
-        on_key(mode, query, key(code, KeyModifiers::NONE))
+        press_key(mode, query, key(code, KeyModifiers::NONE))
+    }
+
+    fn proc(pid: u32, ppid: u32, name: &str, pss_kb: u64) -> Process {
+        Process { pid, ppid, name: name.into(), pss_kb }
+    }
+
+    #[test]
+    fn t_toggles_tree_and_jk_scroll_only_there() {
+        let (mut mode, mut query) = (Mode::Normal, String::new());
+        let (mut screen, mut scroll, mut stale) = (Screen::Programs, 0, false);
+        let hit = |mode: &mut Mode,
+                   query: &mut String,
+                   screen: &mut Screen,
+                   scroll: &mut usize,
+                   stale: &mut bool,
+                   code: KeyCode| {
+            on_key(mode, query, screen, scroll, stale, key(code, KeyModifiers::NONE))
+        };
+        // j/k do nothing in the programs view.
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('j')));
+        assert_eq!(scroll, 0);
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('t')));
+        assert_eq!(screen, Screen::Tree);
+        assert!(stale);
+        stale = false;
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('j')));
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Down));
+        assert_eq!(scroll, 2);
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::PageDown));
+        assert_eq!(scroll, 12);
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('k')));
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::PageUp));
+        assert_eq!(scroll, 1);
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('t')));
+        assert_eq!((screen, scroll), (Screen::Programs, 0));
+        // In search mode t types instead of toggling.
+        mode = Mode::Search;
+        assert!(!hit(&mut mode, &mut query, &mut screen, &mut scroll, &mut stale, KeyCode::Char('t')));
+        assert_eq!((screen, query.as_str()), (Screen::Programs, "t"));
+    }
+
+    #[test]
+    fn flatten_orders_roots_and_children_by_pss() {
+        let procs = vec![
+            proc(1, 0, "init", 100),
+            proc(10, 1, "sh", 50),
+            proc(11, 1, "db", 900),
+            proc(12, 10, "firefox", 800),
+            proc(13, 10, "editor", 200),
+            proc(99, 77, "orphan", 10),
+        ];
+        let flat = flatten(&procs, "");
+        let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
+        assert_eq!(
+            got,
+            [(0, "init"), (1, "db"), (1, "sh"), (2, "firefox"), (2, "editor"), (0, "orphan")]
+        );
+        assert_eq!(tree_line(2, &procs[3]), "    firefox (12)  800 KiB");
+    }
+
+    #[test]
+    fn flatten_with_query_keeps_matches_and_ancestors_only() {
+        let procs = vec![
+            proc(1, 0, "init", 100),
+            proc(10, 1, "sh", 50),
+            proc(11, 1, "db", 900),
+            proc(12, 10, "firefox", 800),
+            proc(13, 12, "content", 300),
+        ];
+        let flat = flatten(&procs, "FIRE");
+        let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
+        assert_eq!(got, [(0, "init"), (1, "sh"), (2, "firefox")]);
+        assert!(flatten(&procs, "zzz").is_empty());
+        // A parent cycle must still terminate and keep both nodes.
+        let cyclic = vec![proc(1, 2, "a", 10), proc(2, 1, "b", 20)];
+        assert_eq!(flatten(&cyclic, "a").len(), 2);
     }
 
     #[test]
@@ -310,7 +568,7 @@ mod tests {
         let (mut mode, mut query) = (Mode::Normal, String::new());
         assert!(press(&mut mode, &mut query, KeyCode::Char('q')));
         assert!(press(&mut mode, &mut query, KeyCode::Esc));
-        assert!(on_key(&mut mode, &mut query, key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
+        assert!(press_key(&mut mode, &mut query, key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
         assert!(!press(&mut mode, &mut query, KeyCode::Char('x')));
         assert!(!press(&mut mode, &mut query, KeyCode::Char('Q'))); // shift-Q: not a plain q
         assert!(!press(&mut mode, &mut query, KeyCode::Char('/')));
@@ -330,7 +588,7 @@ mod tests {
         assert!(!press(&mut mode, &mut query, KeyCode::Char('c')));
         assert_eq!(query, "firec");
         query.pop();
-        assert!(on_key(&mut mode, &mut query, key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
+        assert!(press_key(&mut mode, &mut query, key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
     }
 
     #[test]
@@ -352,9 +610,9 @@ mod tests {
         let (mut mode, mut query) = (Mode::Search, String::new());
         let mut rel = key(KeyCode::Char('x'), KeyModifiers::NONE);
         rel.kind = KeyEventKind::Release;
-        assert!(!on_key(&mut mode, &mut query, rel));
+        assert!(!press_key(&mut mode, &mut query, rel));
         let alt = key(KeyCode::Char('x'), KeyModifiers::ALT);
-        assert!(!on_key(&mut mode, &mut query, alt));
+        assert!(!press_key(&mut mode, &mut query, alt));
         assert_eq!(query, "");
     }
 
@@ -380,17 +638,24 @@ mod tests {
 
     #[test]
     fn status_line_shows_mode_and_query() {
-        assert_eq!(status_line(Mode::Normal, "", 0, HINT), "[q] quit  [/] search");
         assert_eq!(
-            status_line(Mode::Normal, "fire", 2, HINT),
-            "[q] quit  [/] search  filter: /fire"
+            status_line(Mode::Normal, "", 0, HINT, Screen::Programs),
+            "[q] quit  [/] search  [t] tree"
         );
         assert_eq!(
-            status_line(Mode::Search, "fire", 1, HINT),
+            status_line(Mode::Normal, "", 0, HINT, Screen::Tree),
+            "[q] quit  [/] search  [t] table  [j/k] scroll"
+        );
+        assert_eq!(
+            status_line(Mode::Normal, "fire", 2, HINT, Screen::Programs),
+            "[q] quit  [/] search  [t] toggle  filter: /fire"
+        );
+        assert_eq!(
+            status_line(Mode::Search, "fire", 1, HINT, Screen::Tree),
             "/fire▌  1 match  [enter] done  [esc] clear"
         );
         assert_eq!(
-            status_line(Mode::Search, "fire", 3, HINT),
+            status_line(Mode::Search, "fire", 3, HINT, Screen::Programs),
             "/fire▌  3 matches  [enter] done  [esc] clear"
         );
     }

@@ -35,6 +35,16 @@ pub fn mem_total(text: &str) -> Result<u64, ParseError> {
     kb_field(text, "MemTotal:")
 }
 
+/// The parent pid from `/proc/<pid>/stat`. The comm field is parenthesized
+/// and may itself contain spaces or parens, so fields are read from the
+/// last `)`: state, then ppid.
+pub fn ppid(text: &str) -> Result<u32, ParseError> {
+    let close = text.rfind(')').ok_or(ParseError::Missing { key: "stat" })?;
+    let value =
+        text[close + 1..].split_whitespace().nth(1).ok_or(ParseError::NoValue { key: "ppid" })?;
+    value.parse().map_err(|_| ParseError::BadValue { key: "ppid", value: value.to_owned() })
+}
+
 /// The process name from `/proc/<pid>/comm` without its trailing newline.
 /// The kernel truncates comm to 15 bytes, and names may contain spaces.
 pub fn comm(text: &str) -> &str {
@@ -105,6 +115,19 @@ MemAvailable:   20000000 kB
         assert_eq!(
             mem_total("MemFree:  1 kB\n"),
             Err(ParseError::Missing { key: "MemTotal:" })
+        );
+    }
+
+    #[test]
+    fn ppid_follows_state_after_the_last_paren() {
+        assert_eq!(ppid("123 (firefox) S 456 123 0 -1"), Ok(456));
+        assert_eq!(ppid("123 (Isolated Web Co) S 45 123"), Ok(45));
+        assert_eq!(ppid("1 (a)b) R 0 1"), Ok(0));
+        assert_eq!(ppid("no parens here"), Err(ParseError::Missing { key: "stat" }));
+        assert_eq!(ppid("123 (x) S"), Err(ParseError::NoValue { key: "ppid" }));
+        assert_eq!(
+            ppid("123 (x) S -1 0"),
+            Err(ParseError::BadValue { key: "ppid", value: "-1".into() })
         );
     }
 

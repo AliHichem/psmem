@@ -70,7 +70,7 @@ psmem -n 10           # top 10 programs
 psmem -n 0            # every program
 psmem -p firefox      # only names containing "firefox" (case-insensitive)
 psmem --json          # machine-readable output
-psmem -tui            # interactive TUI: q quits, / searches by name (Rust implementation only, for now)
+psmem -tui            # interactive TUI: q quits, / searches by name, t toggles process tree (Rust implementation only, for now)
 ```
 
 Defaults can be set in `${XDG_CONFIG_HOME:-~/.config}/psmem/config.toml` (Rust implementation only — the other implementations ignore this file):
@@ -82,7 +82,7 @@ filter = "firefox"         # default for -p
 sort = "name"              # presentation order: memory (default), name, or procs
 ```
 
-In the TUI, `/` opens a search prompt in the bottom status line that filters by program name as you type (on top of any `-p`/config filter), highlighting the matched text in the program names; Enter keeps the filter, Esc clears it, and Backspace edits it. `top_n`, `filter`, and `sort` apply in every mode; `refresh_interval_secs` only affects the TUI. The top N are always selected by memory — `sort` only reorders the rows shown (in the table, name order reads top to bottom while memory/procs list smallest first as before). CLI flags override the file when given (`-n`, `-p`, `--sort ORDER`, and `-tui --refresh-interval 5`); `-p ""` clears a configured filter. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing.
+In the TUI, `/` opens a search prompt in the bottom status line that filters by program name as you type (on top of any `-p`/config filter), highlighting the matched text in the program names; Enter keeps the filter, Esc clears it, and Backspace edits it. `t` toggles a per-process tree (each process indented under its parent, ordered by memory, searchable the same way); `j`/`k` scroll it. `top_n`, `filter`, and `sort` apply in every mode; `refresh_interval_secs` only affects the TUI. The top N are always selected by memory — `sort` only reorders the rows shown (in the table, name order reads top to bottom while memory/procs list smallest first as before). CLI flags override the file when given (`-n`, `-p`, `--sort ORDER`, and `-tui --refresh-interval 5`); `-p ""` clears a configured filter. A malformed config file is an error; unknown keys are rejected so typos cannot silently do nothing.
 
 Launcher commands:
 

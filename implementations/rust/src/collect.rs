@@ -32,6 +32,16 @@ pub struct Report {
     pub skipped: usize,
 }
 
+/// One process, for the TUI tree view. The program scan aggregates these
+/// by name and discards pid/ppid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Process {
+    pub pid: u32,
+    pub ppid: u32,
+    pub name: String,
+    pub pss_kb: u64,
+}
+
 /// Presentation order. Selection (filter, top N) always happens by memory
 /// first; this only reorders what is shown. `Memory` is the scan order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -137,6 +147,66 @@ fn scan_with_threads(proc_root: &Path, threads: usize) -> Result<Report, ScanErr
     let used_kb = programs.iter().map(|p| p.pss_kb).sum();
 
     Ok(Report { programs, used_kb, total_kb, skipped })
+}
+
+/// Reads `proc_root` (normally `/proc`) into one record per readable
+/// process: pid, ppid (from `stat`), comm name, and PSS. Unreadable
+/// processes are simply absent. Parallel like `scan`. Sorted by pid.
+pub fn scan_processes(proc_root: &Path) -> Result<Vec<Process>, ScanError> {
+    let entries = fs::read_dir(proc_root)
+        .map_err(|source| ScanError::Io { path: proc_root.to_path_buf(), source })?;
+    let mut pids = Vec::new();
+    for entry in entries.flatten() {
+        if is_pid(&entry.file_name()) {
+            pids.push(entry.path());
+        }
+    }
+    let threads = std::thread::available_parallelism().map_or(1, NonZero::get).clamp(1, pids.len().max(1));
+    let next = AtomicUsize::new(0);
+    let mut out: Vec<Process> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(dir) = pids.get(i) else { break };
+                        if let Some(p) = read_tree_process(dir) {
+                            mine.push(p);
+                        }
+                    }
+                    mine
+                })
+            })
+            .collect();
+        let mut all = Vec::new();
+        for h in handles {
+            match h.join() {
+                Ok(mut mine) => all.append(&mut mine),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
+        }
+        all
+    });
+    out.sort_by_key(|p| p.pid);
+    Ok(out)
+}
+
+/// Reads one process dir for the tree scan; `None` when any file is
+/// unreadable or malformed (the process vanished, is a kernel thread, or
+/// belongs to another user).
+fn read_tree_process(dir: &Path) -> Option<Process> {
+    let pid: u32 = dir.file_name()?.to_str()?.parse().ok()?;
+    let rollup = fs::read_to_string(dir.join("smaps_rollup")).ok()?;
+    let pss_kb = parse::smaps_rollup_pss(&rollup).ok()?;
+    let comm = fs::read(dir.join("comm")).ok()?;
+    let stat = fs::read_to_string(dir.join("stat")).ok()?;
+    Some(Process {
+        pid,
+        ppid: parse::ppid(&stat).ok()?,
+        name: parse::comm(&String::from_utf8_lossy(&comm)).to_owned(),
+        pss_kb,
+    })
 }
 
 /// Per-name totals and skip count for a set of processes. Partials from
@@ -433,6 +503,29 @@ mod tests {
         assert_eq!(Sort::default(), Sort::Memory);
         assert_eq!(Sort::parse("procs"), Ok(Sort::Procs));
         assert!(Sort::parse("size").is_err());
+    }
+
+    #[test]
+    fn scan_processes_reads_pid_ppid_name_and_pss() {
+        let proc = FakeProc::new("tree");
+        proc.write("meminfo", "MemTotal:  1000 kB\n");
+        for (pid, ppid, name, pss) in
+            [(1u32, 0u32, "init", 100u64), (10, 1, "sh", 50), (11, 10, "firefox", 900)]
+        {
+            proc.process(pid, name, pss);
+            proc.write(&format!("{pid}/stat"), &format!("{pid} ({name}) S {ppid} {pid} 0"));
+        }
+        // No stat file: unreadable for the tree scan.
+        proc.process(12, "ghost", 10);
+        let procs = scan_processes(&proc.0).expect("scan_processes");
+        assert_eq!(
+            procs,
+            vec![
+                Process { pid: 1, ppid: 0, name: "init".into(), pss_kb: 100 },
+                Process { pid: 10, ppid: 1, name: "sh".into(), pss_kb: 50 },
+                Process { pid: 11, ppid: 10, name: "firefox".into(), pss_kb: 900 },
+            ]
+        );
     }
 
     #[test]

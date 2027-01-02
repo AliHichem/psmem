@@ -74,7 +74,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     if cli.tui {
         let pretty = !no_color();
         let interval = cfg.resolve(cli.refresh_interval);
-        return tui::run(top, pretty, interval, sort, || load(filter.as_deref()));
+        return tui::run(top, pretty, interval, sort, || load(filter.as_deref()), || {
+            collect::scan_processes(Path::new(PROC_ROOT)).map_err(|e| -> Box<dyn Error> { Box::new(e) })
+        });
     }
 
     let rep = load(filter.as_deref())?;
