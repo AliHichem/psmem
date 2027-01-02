@@ -14,7 +14,7 @@ Root `AGENTS.md` covers the launcher, installer, versions, rules.
   - `json.rs`: shared JSON schema (tested).
   - `render.rs`: comfy-table, bars, colours, units (tested).
   - `term.rs`: width via `TIOCGWINSZ`.
-  - `tui.rs`: ratatui alternate-screen UI reusing `render` output (ANSI via ansi-to-tui); `q`/Esc/Ctrl-C quits, rows capped to terminal height. Requires a TTY on stdin and stdout.
+  - `tui.rs`: ratatui alternate-screen UI reusing `render` output (ANSI via ansi-to-tui); `q`/Esc/Ctrl-C quits, rows capped to terminal height. `/` opens search mode filtering by program name live (typing edits, Enter keeps the filter, Esc clears it, Backspace edits; query persists across refreshes on top of the `-p`/config filter). Requires a TTY on stdin and stdout.
   - `config.rs`: TOML user config at `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/config.toml`, read in every mode (Rust only; other impls ignore the file). Missing file = defaults; malformed/unknown key/invalid value is an error. Keys: `refresh_interval_secs` (default 2, TUI only in effect), `top_n`, `filter`, `sort` (`memory` default). CLI flags override each key.
 - Dependencies: ansi-to-tui, clap, comfy-table (custom_styling), crossterm, owo-colors, ratatui, serde, serde_json (raw_value), toml.
 - Imports no `std::process::Command`.

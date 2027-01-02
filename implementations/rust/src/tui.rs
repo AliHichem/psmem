@@ -1,7 +1,8 @@
 //! Interactive terminal UI: the same table as static mode, redrawn on each
 //! scan. Reuses `render` verbatim (ANSI converted to ratatui text), so the
-//! two displays cannot drift. `q`/Esc/Ctrl-C quits; the refresh interval
-//! comes from the caller (config file, CLI flag, or default).
+//! two displays cannot drift. `q`/Esc/Ctrl-C quits; `/` opens a search
+//! prompt that filters by program name live. The refresh interval comes
+//! from the caller (config file, CLI flag, or default).
 
 use std::error::Error;
 use std::io::{self, IsTerminal};
@@ -17,6 +18,14 @@ use crate::render;
 
 const POLL: Duration = Duration::from_millis(200);
 const HINT: &str = "[q] quit";
+
+/// Normal mode: `q`/Esc quits, `/` searches. Search mode: printable keys
+/// edit the query instead of quitting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Normal,
+    Search,
+}
 
 /// How the table is drawn and how often it rescans.
 struct View {
@@ -62,14 +71,17 @@ fn event_loop<F>(
 where
     F: Fn() -> Result<Report, Box<dyn Error>>,
 {
+    let mut mode = Mode::Normal;
+    let mut query = String::new();
     let mut last_refresh = Instant::now();
     loop {
         terminal.draw(|frame| {
             let chunks = Layout::vertical([Constraint::Min(0), Constraint::Length(1)])
                 .split(frame.area());
+            let shown = visible(report, &query);
             let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
             let text = render::render(
-                report,
+                &shown,
                 &render::Options {
                     top: rows_top,
                     width: chunks[0].width as usize,
@@ -81,14 +93,15 @@ where
             // renderer emits well-formed ones. Fall back to plain text.
             let text = text.into_text().unwrap_or_else(|_| text.as_str().into());
             frame.render_widget(Paragraph::new(text), chunks[0]);
-            frame.render_widget(Paragraph::new(status_text(report, status)), chunks[1]);
+            let line = status_line(mode, &query, status);
+            frame.render_widget(Paragraph::new(status_text(&shown, &line)), chunks[1]);
         })?;
 
         if event::poll(POLL)? && let Event::Key(key) = event::read()? {
-            if is_quit(key) {
+            if on_key(&mut mode, &mut query, key) {
                 return Ok(());
             }
-            continue; // other keys: redraw below, no state to change yet
+            continue; // other keys: redraw so search edits show immediately
         }
 
         if last_refresh.elapsed() >= view.refresh {
@@ -116,6 +129,24 @@ fn effective_top(top: usize, body_height: u16, pretty: bool) -> usize {
     if top == 0 { budget } else { top.min(budget) }
 }
 
+/// The report as shown: the base report narrowed by the search query
+/// (case-insensitive substring, same as `-p`). Empty query is the base.
+fn visible(report: &Report, query: &str) -> Report {
+    if query.is_empty() {
+        report.clone()
+    } else {
+        report.clone().filter(query)
+    }
+}
+
+fn status_line(mode: Mode, query: &str, status: &str) -> String {
+    match mode {
+        Mode::Search => format!("/{query}▌  [enter] done  [esc] clear"),
+        Mode::Normal if query.is_empty() => format!("{status}  [/] search"),
+        Mode::Normal => format!("{status}  [/] search  filter: /{query}"),
+    }
+}
+
 fn status_text(report: &Report, status: &str) -> String {
     // Hint first: the skipped-process note is long and the status row is
     // clipped at terminal width, so a trailing hint would be cut off.
@@ -125,14 +156,50 @@ fn status_text(report: &Report, status: &str) -> String {
     }
 }
 
-fn is_quit(key: KeyEvent) -> bool {
+/// Applies one keypress to the mode/query; returns true when the TUI
+/// should quit. Ctrl-C quits in both modes; in search mode `q` types into
+/// the query, Enter keeps the filter, and Esc clears it.
+fn on_key(mode: &mut Mode, query: &mut String, key: KeyEvent) -> bool {
     if key.kind == KeyEventKind::Release {
         return false;
     }
-    match key.code {
-        KeyCode::Char('q') | KeyCode::Esc => key.modifiers.is_empty(),
-        KeyCode::Char('c') => key.modifiers.contains(KeyModifiers::CONTROL),
-        _ => false,
+    if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        return true;
+    }
+    let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
+    match *mode {
+        Mode::Normal => match key.code {
+            KeyCode::Char('q') | KeyCode::Esc => plain,
+            KeyCode::Char('/') if plain => {
+                *mode = Mode::Search;
+                false
+            }
+            KeyCode::Backspace => {
+                query.pop();
+                false
+            }
+            _ => false,
+        },
+        Mode::Search => match key.code {
+            KeyCode::Esc => {
+                query.clear();
+                *mode = Mode::Normal;
+                false
+            }
+            KeyCode::Enter => {
+                *mode = Mode::Normal;
+                false
+            }
+            KeyCode::Backspace => {
+                query.pop();
+                false
+            }
+            KeyCode::Char(c) if plain => {
+                query.push(c);
+                false
+            }
+            _ => false,
+        },
     }
 }
 
@@ -144,21 +211,94 @@ mod tests {
         KeyEvent::new(code, modifiers)
     }
 
-    #[test]
-    fn quit_keys() {
-        assert!(is_quit(key(KeyCode::Char('q'), KeyModifiers::NONE)));
-        assert!(is_quit(key(KeyCode::Esc, KeyModifiers::NONE)));
-        assert!(is_quit(key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
-        assert!(!is_quit(key(KeyCode::Char('c'), KeyModifiers::NONE)));
-        assert!(!is_quit(key(KeyCode::Char('x'), KeyModifiers::NONE)));
-        assert!(!is_quit(key(KeyCode::Char('q'), KeyModifiers::CONTROL)));
+    fn press(mode: &mut Mode, query: &mut String, code: KeyCode) -> bool {
+        on_key(mode, query, key(code, KeyModifiers::NONE))
     }
 
     #[test]
-    fn release_events_do_not_quit() {
-        let mut rel = key(KeyCode::Char('q'), KeyModifiers::NONE);
+    fn normal_mode_quits_and_opens_search() {
+        let (mut mode, mut query) = (Mode::Normal, String::new());
+        assert!(press(&mut mode, &mut query, KeyCode::Char('q')));
+        assert!(press(&mut mode, &mut query, KeyCode::Esc));
+        assert!(on_key(&mut mode, &mut query, key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
+        assert!(!press(&mut mode, &mut query, KeyCode::Char('x')));
+        assert!(!press(&mut mode, &mut query, KeyCode::Char('Q'))); // shift-Q: not a plain q
+        assert!(!press(&mut mode, &mut query, KeyCode::Char('/')));
+        assert_eq!(mode, Mode::Search);
+    }
+
+    #[test]
+    fn search_mode_types_instead_of_quitting() {
+        let (mut mode, mut query) = (Mode::Search, String::new());
+        for c in "fireq".chars() {
+            assert!(!press(&mut mode, &mut query, KeyCode::Char(c)), "{c}");
+        }
+        assert_eq!(query, "fireq"); // the q typed, it did not quit
+        assert!(!press(&mut mode, &mut query, KeyCode::Backspace));
+        assert_eq!(query, "fire");
+        // Ctrl-C still quits from search; plain c types.
+        assert!(!press(&mut mode, &mut query, KeyCode::Char('c')));
+        assert_eq!(query, "firec");
+        query.pop();
+        assert!(on_key(&mut mode, &mut query, key(KeyCode::Char('c'), KeyModifiers::CONTROL)));
+    }
+
+    #[test]
+    fn search_enter_keeps_and_esc_clears() {
+        let (mut mode, mut query) = (Mode::Search, String::from("fire"));
+        assert!(!press(&mut mode, &mut query, KeyCode::Enter));
+        assert_eq!((mode, query.as_str()), (Mode::Normal, "fire"));
+        // Backspace in normal mode edits the kept query.
+        assert!(!press(&mut mode, &mut query, KeyCode::Backspace));
+        assert_eq!(query, "fir");
+        // Re-enter and Esc clears everything.
+        assert!(!press(&mut mode, &mut query, KeyCode::Char('/')));
+        assert!(!press(&mut mode, &mut query, KeyCode::Esc));
+        assert_eq!((mode, query.as_str()), (Mode::Normal, ""));
+    }
+
+    #[test]
+    fn release_and_modified_chars_do_not_act() {
+        let (mut mode, mut query) = (Mode::Search, String::new());
+        let mut rel = key(KeyCode::Char('x'), KeyModifiers::NONE);
         rel.kind = KeyEventKind::Release;
-        assert!(!is_quit(rel));
+        assert!(!on_key(&mut mode, &mut query, rel));
+        let alt = key(KeyCode::Char('x'), KeyModifiers::ALT);
+        assert!(!on_key(&mut mode, &mut query, alt));
+        assert_eq!(query, "");
+    }
+
+    #[test]
+    fn visible_filters_by_query_and_recomputes_used() {
+        use crate::collect::Program;
+        let rep = Report {
+            programs: vec![
+                Program { name: "firefox".into(), procs: 8, pss_kb: 900 },
+                Program { name: "sh".into(), procs: 2, pss_kb: 100 },
+            ],
+            used_kb: 1000,
+            total_kb: 4096,
+            skipped: 1,
+        };
+        assert_eq!(visible(&rep, ""), rep);
+        let shown = visible(&rep, "FIRE");
+        assert_eq!(shown.programs.len(), 1);
+        assert_eq!(shown.programs[0].name, "firefox");
+        assert_eq!(shown.used_kb, 900);
+        assert_eq!(shown.skipped, 1);
+    }
+
+    #[test]
+    fn status_line_shows_mode_and_query() {
+        assert_eq!(status_line(Mode::Normal, "", HINT), "[q] quit  [/] search");
+        assert_eq!(
+            status_line(Mode::Normal, "fire", HINT),
+            "[q] quit  [/] search  filter: /fire"
+        );
+        assert_eq!(
+            status_line(Mode::Search, "fire", HINT),
+            "/fire▌  [enter] done  [esc] clear"
+        );
     }
 
     #[test]

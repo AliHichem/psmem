@@ -21,7 +21,7 @@ pub struct Program {
 }
 
 /// Result of one scan. `programs` is sorted by PSS descending, then name.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     pub programs: Vec<Program>,
     /// Sum of PSS over `programs`.

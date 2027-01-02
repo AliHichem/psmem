@@ -77,6 +77,6 @@ Adding an impl: add to `IMPLS`, add a `preflight()` case and a `build()` case, a
 
 ## Shared contract
 
-- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`. Current Rust-only deviations: `-t`/`--tui`/`-tui` prototype (alternate-screen table, `q` quits, requires a TTY), `--sort` presentation order, and a user config file at `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/config.toml` supplying defaults for `refresh_interval_secs`, `top_n`, `filter`, and `sort` in every mode (CLI flags override; other impls ignore the file). Top-N selection is always by memory; `sort` only reorders the selected rows.
+- Same flags and defaults (`-n` 50, `-p`, `--json`, `--version`). Deviations are in each impl's `AGENTS.md`. Current Rust-only deviations: `-t`/`--tui`/`-tui` prototype (alternate-screen table, `q` quits, `/` searches by name, requires a TTY), `--sort` presentation order, and a user config file at `${XDG_CONFIG_HOME:-$HOME/.config}/psmem/config.toml` supplying defaults for `refresh_interval_secs`, `top_n`, `filter`, and `sort` in every mode (CLI flags override; other impls ignore the file). Top-N selection is always by memory; `sort` only reorders the selected rows.
 - Same table and JSON schema, so output can be diffed.
 - Read-only: `/proc`, terminal size, and (Rust only) the user config file. No impl spawns processes.
