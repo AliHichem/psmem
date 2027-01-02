@@ -141,6 +141,7 @@ where
                         sort: view.sort,
                     },
                     report.total_kb,
+                    &query,
                 )
             } else {
                 let rows_top = effective_top(view.top, chunks[0].height, view.pretty);
@@ -157,7 +158,13 @@ where
             // ansi-to-tui only fails on malformed escape sequences; our own
             // renderer emits well-formed ones. Fall back to plain text.
             let text = rendered.into_text().unwrap_or_else(|_| rendered.as_str().into());
-            let text = highlight_matches(text, &query, view.pretty);
+            // Pretty tree rows already carry the purple match background;
+            // everywhere else the substring highlight applies.
+            let text = if screen == Screen::Tree && view.pretty {
+                text
+            } else {
+                highlight_matches(text, &query, view.pretty)
+            };
             frame.render_widget(Paragraph::new(text), chunks[0]);
             let line = status_line(mode, &query, matches, status, screen);
             frame.render_widget(Paragraph::new(status_text(&shown, &line)), chunks[1]);
@@ -227,9 +234,11 @@ fn status_line(mode: Mode, query: &str, matches: usize, status: &str, screen: Sc
 }
 
 /// Depth-first flattening of the process forest: roots and children by
-/// PSS descending. With a query, only matches and their ancestors remain.
-/// Cycles (impossible in a real ppid chain, cheap to guard) still terminate.
-fn flatten<'a>(procs: &'a [Process], base: &str, query: &str) -> Vec<(usize, &'a Process)> {
+/// PSS descending. Each row carries its branch prefix (`└─ ` for a last
+/// child, `├─ ` otherwise, `│  `/spaces for ancestors above it). With a
+/// query, only matches and their ancestors remain. Cycles (impossible in
+/// a real ppid chain, cheap to guard) still terminate.
+fn flatten<'a>(procs: &'a [Process], base: &str, query: &str) -> Vec<(String, &'a Process)> {
     let by_pid: HashMap<u32, usize> =
         procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
     let keep: HashSet<usize> = if base.is_empty() && query.is_empty() {
@@ -273,36 +282,48 @@ fn flatten<'a>(procs: &'a [Process], base: &str, query: &str) -> Vec<(usize, &'a
     for kids in children.values_mut() {
         kids.sort_by(by_pss);
     }
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
+    let mut walker = Walker { procs, children: &children, seen: HashSet::new(), out: Vec::new() };
     for &root in &roots {
-        walk_tree(root, 0, procs, &children, &mut seen, &mut out);
+        walker.walk(root, String::new(), String::new(), 0);
     }
     // Kept nodes unreachable from any root sit on a parent cycle; show
     // each remaining one as its own root rather than dropping it.
-    let mut rest: Vec<usize> = keep.difference(&seen).copied().collect();
+    let mut rest: Vec<usize> = keep.difference(&walker.seen).copied().collect();
     rest.sort_by(by_pss);
     for root in rest {
-        walk_tree(root, 0, procs, &children, &mut seen, &mut out);
+        walker.walk(root, String::new(), String::new(), 0);
     }
-    out
+    walker.out
 }
 
-fn walk_tree<'a>(
-    idx: usize,
-    depth: usize,
+struct Walker<'a, 'b> {
     procs: &'a [Process],
-    children: &HashMap<u32, Vec<usize>>,
-    seen: &mut HashSet<usize>,
-    out: &mut Vec<(usize, &'a Process)>,
-) {
-    if !seen.insert(idx) {
-        return;
-    }
-    out.push((depth, &procs[idx]));
-    if let Some(kids) = children.get(&procs[idx].pid) {
-        for &kid in kids {
-            walk_tree(kid, depth + 1, procs, children, seen, out);
+    children: &'b HashMap<u32, Vec<usize>>,
+    seen: HashSet<usize>,
+    out: Vec<(String, &'a Process)>,
+}
+
+impl Walker<'_, '_> {
+    /// `prefix` is this node's branch prefix; `base` is the indentation
+    /// its children's prefixes build on. Depth past 16 stops the base
+    /// from growing further.
+    fn walk(&mut self, idx: usize, prefix: String, base: String, depth: usize) {
+        if !self.seen.insert(idx) {
+            return;
+        }
+        self.out.push((prefix, &self.procs[idx]));
+        // Clone the kid list so recursion can borrow self mutably.
+        let kids: Vec<usize> =
+            self.children.get(&self.procs[idx].pid).cloned().unwrap_or_default();
+        for (pos, kid) in kids.iter().enumerate() {
+            let last = pos + 1 == kids.len();
+            let connector = if last { "└─ " } else { "├─ " };
+            let kid_base = if depth >= 15 {
+                base.clone()
+            } else {
+                format!("{base}{}", if last { "   " } else { "│  " })
+            };
+            self.walk(*kid, format!("{base}{connector}"), kid_base, depth + 1);
         }
     }
 }
@@ -554,10 +575,18 @@ mod tests {
             proc(99, 77, "orphan", 10),
         ];
         let flat = flatten(&procs, "", "");
-        let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
+        let got: Vec<(&str, &str)> =
+            flat.iter().map(|(prefix, p)| (prefix.as_str(), p.name.as_str())).collect();
         assert_eq!(
             got,
-            [(0, "init"), (1, "db"), (1, "sh"), (2, "firefox"), (2, "editor"), (0, "orphan")]
+            [
+                ("", "init"),
+                ("├─ ", "db"),
+                ("└─ ", "sh"),
+                ("   ├─ ", "firefox"),
+                ("   └─ ", "editor"),
+                ("", "orphan")
+            ]
         );
     }
 
@@ -571,13 +600,18 @@ mod tests {
             proc(13, 12, "content", 300),
         ];
         let flat = flatten(&procs, "", "FIRE");
-        let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
-        assert_eq!(got, [(0, "init"), (1, "sh"), (2, "firefox")]);
+        let got: Vec<(&str, &str)> =
+            flat.iter().map(|(prefix, p)| (prefix.as_str(), p.name.as_str())).collect();
+        assert_eq!(got, [("", "init"), ("└─ ", "sh"), ("   └─ ", "firefox")]);
         assert!(flatten(&procs, "", "zzz").is_empty());
         // The base (-p/config) filter narrows the tree the same way.
         let flat = flatten(&procs, "content", "");
-        let got: Vec<(usize, &str)> = flat.iter().map(|(d, p)| (*d, p.name.as_str())).collect();
-        assert_eq!(got, [(0, "init"), (1, "sh"), (2, "firefox"), (3, "content")]);
+        let got: Vec<(&str, &str)> =
+            flat.iter().map(|(prefix, p)| (prefix.as_str(), p.name.as_str())).collect();
+        assert_eq!(
+            got,
+            [("", "init"), ("└─ ", "sh"), ("   └─ ", "firefox"), ("      └─ ", "content")]
+        );
         // A parent cycle must still terminate and keep both nodes.
         let cyclic = vec![proc(1, 2, "a", 10), proc(2, 1, "b", 20)];
         assert_eq!(flatten(&cyclic, "", "a").len(), 2);

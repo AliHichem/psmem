@@ -149,11 +149,19 @@ pub fn render(rep: &Report, opt: &Options) -> String {
     wrap_title(&title, table.to_string(), opt.pretty)
 }
 
-/// The process tree as table rows: one row per process, indented under its
-/// parent in the PROGRAM column, same chrome as `render`. Only the window
-/// starting at `scroll` (at most `opt.top` rows, 0 = all) is drawn; the
-/// title and share scale use the full flattened set.
-pub fn render_tree(flat: &[(usize, &Process)], scroll: usize, opt: &Options, total_kb: u64) -> String {
+/// The process tree as table rows: one row per process under its parent
+/// in the PROGRAM column (`└─ name (pid N)`), same chrome as `render`.
+/// Only the window starting at `scroll` (at most `opt.top` rows, 0 = all)
+/// is drawn; the title and share scale use the full flattened set. Rows
+/// whose name contains `highlight` (case-insensitive) get a purple
+/// background in pretty mode.
+pub fn render_tree(
+    flat: &[(String, &Process)],
+    scroll: usize,
+    opt: &Options,
+    total_kb: u64,
+    highlight: &str,
+) -> String {
     let used_kb: u64 = flat.iter().map(|(_, p)| p.pss_kb).sum();
     let title = title_text(flat.len(), used_kb, total_kb, "process");
     let start = scroll.min(flat.len());
@@ -162,10 +170,7 @@ pub fn render_tree(flat: &[(usize, &Process)], scroll: usize, opt: &Options, tot
 
     let displays: Vec<String> = window
         .iter()
-        .map(|(depth, p)| {
-            let indent = "  ".repeat((*depth).min(16));
-            format!("{indent}{} ({})", truncate(&p.name, NAME_CAP), p.pid)
-        })
+        .map(|(prefix, p)| format!("{prefix}{} (pid {})", truncate(&p.name, NAME_CAP), p.pid))
         .collect();
     let name_w = displays
         .iter()
@@ -214,8 +219,15 @@ pub fn render_tree(flat: &[(usize, &Process)], scroll: usize, opt: &Options, tot
         } else {
             Cell::new(pct)
         };
+        let name_cell = Cell::new(display.as_str());
+        let name_cell =
+            if opt.pretty && !highlight.is_empty() && p.name.to_lowercase().contains(&highlight.to_lowercase()) {
+                name_cell.fg(Color::White).bg(Color::Magenta)
+            } else {
+                name_cell
+            };
         table.add_row(vec![
-            align(Cell::new(display.as_str()), 0),
+            align(name_cell, 0),
             align(Cell::new(1), 1),
             align(Cell::new(format_kb(p.pss_kb)), 2),
             Cell::new(bar(p.pss_kb, max_pss, bar_w, level, opt.pretty)),
@@ -357,20 +369,21 @@ mod tests {
     fn tree_table_indents_rows_and_windows_by_scroll() {
         let init = Process { pid: 1, ppid: 0, name: "init".into(), pss_kb: 100 };
         let sh = Process { pid: 10, ppid: 1, name: "sh".into(), pss_kb: 300 };
-        let flat = [(0, &init), (1, &sh)];
+        let flat = [(String::new(), &init), ("└─ ".to_string(), &sh)];
         let out = render_tree(
             &flat,
             0,
             &Options { top: 0, width: 80, pretty: false, sort: Sort::Memory },
             1000,
+            "",
         );
         let mut lines = out.lines();
         assert_eq!(lines.next(), Some("2 processes · 400 KiB used · 1000 KiB total"));
         assert!(lines.next().is_some_and(|h| h.contains("PROGRAM") && h.contains("USE%")));
         let first = lines.next().unwrap();
         let second = lines.next().unwrap();
-        assert!(first.contains("init (1)") && first.contains("25.0%"), "{first}");
-        assert!(second.contains("  sh (10)") && second.contains("75.0%"), "{second}");
+        assert!(first.contains("init (pid 1)") && first.contains("25.0%"), "{first}");
+        assert!(second.contains("└─ sh (pid 10)") && second.contains("75.0%"), "{second}");
 
         // Scrolling drops the first row but keeps title and header.
         let out = render_tree(
@@ -378,10 +391,11 @@ mod tests {
             1,
             &Options { top: 1, width: 80, pretty: false, sort: Sort::Memory },
             1000,
+            "",
         );
         assert!(out.contains("2 processes"), "{out}");
-        assert!(!out.contains("init (1)"), "{out}");
-        assert!(out.contains("sh (10)"), "{out}");
+        assert!(!out.contains("init (pid 1)"), "{out}");
+        assert!(out.contains("sh (pid 10)"), "{out}");
     }
 
     #[test]
